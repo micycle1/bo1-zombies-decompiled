@@ -576,8 +576,19 @@ void __cdecl Item_AnimStateToProperties(animParamsDef_t *animParams, itemDef_s *
         item->typeData.textDef->textscale = animParams->textScale;
 }
 
+// mod: while set, UI_Alloc and String_Alloc give memory that is never freed. Their normal memory (the hunk) is cleared
+// when a level unloads, but the UI still walks its menus after that (Menus_CloseAll).
+bool ui_permanentAlloc;
+
 unsigned __int8 *__cdecl UI_Alloc(unsigned int size, int alignment)
 {
+    if ( ui_permanentAlloc )
+    {
+        unsigned __int8 *mem = (unsigned __int8 *)calloc(1, size);
+        if ( !mem )
+            Com_Error(ERR_FATAL, "UI_Alloc: out of memory");
+        return mem;
+    }
     return Hunk_AllocAlign(size, alignment, "UI_Alloc", 36);
 }
 
@@ -608,6 +619,12 @@ const char *__cdecl String_Alloc(const char *p)
         return 0;
     if ( !*p )
         return staticNULL;
+    if ( ui_permanentAlloc ) // not shared with the table below: its strings are on the hunk
+    {
+        s = UI_Alloc(strlen(p) + 1, 1);
+        memcpy(s, p, strlen(p) + 1);
+        return (const char *)s;
+    }
     hash = hashForString(p);
     for ( str = g_strHandle[hash]; str; str = str->next )
     {

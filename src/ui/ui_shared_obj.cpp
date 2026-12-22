@@ -3620,6 +3620,20 @@ MenuList * UI_LoadMenu_LoadObj(char *menuFile, int imageTrack)
     return &g_load_0.menuList;
 }
 
+// mod: parses a loose text .menu file (fast files on or off) into memory that lasts until the game exits, so load a file
+// once and keep the menus. The returned list is reused by the next load: copy it. NULL: no such file.
+MenuList *UI_LoadMenu_Permanent(const char *menuFile, int imageTrack)
+{
+    char parsed;
+
+    memset((unsigned __int8 *)&g_load_0, 0, sizeof(g_load_0));
+    g_load_0.menuList.menus = g_load_0.menus;
+    ui_permanentAlloc = true;
+    parsed = UI_ParseMenuInternal((char *)menuFile, imageTrack);
+    ui_permanentAlloc = false;
+    return parsed ? &g_load_0.menuList : 0;
+}
+
 char    UI_ParseMenuInternal(char *menuFile, int imageTrack)
 {
     int handle; // [esp+0h] [ebp-424h]

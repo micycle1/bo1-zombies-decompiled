@@ -47,6 +47,7 @@ enumDvarDef_s *__cdecl Item_GetEnumDvarName(itemDef_s *item);
 gameMsgDef_s *__cdecl Item_GetGameMsgDef(itemDef_s *item);
 void __cdecl Item_PropertiesToAnimState(itemDef_s *item, animParamsDef_t *animParams);
 void __cdecl Item_AnimStateToProperties(animParamsDef_t *animParams, itemDef_s *item);
+extern bool ui_permanentAlloc; // mod: UI_Alloc / String_Alloc memory that outlives the level (UI_LoadMenu_Permanent)
 unsigned __int8 *__cdecl UI_Alloc(unsigned int size, int alignment);
 void __cdecl String_Init();
 const char *__cdecl String_Alloc(const char *p);

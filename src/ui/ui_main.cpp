@@ -52,6 +52,7 @@
 #include <live/live_win.h>
 #include <stringed/stringed_hooks.h>
 static void UI_ModFov_PatchMenus(UiContext *dc); // mod: bo1_mod_fov
+static void UI_ModOptions_Load(UiContext *dc); // mod: the "Mod options" settings page
 
 const dvar_t *ui_netGameType;
 const dvar_t *uiscript_debug;
@@ -3940,6 +3941,139 @@ static void UI_ModFov_PatchMenus(UiContext *dc)
     }
 }
 
+static GenericEventScript *UI_ModOptions_Action(const itemDef_s *item)
+{
+    for ( GenericEventHandler *handler = item->onEvent; handler; handler = handler->next )
+        if ( !I_stricmp(handler->name, "action") )
+            return handler->eventScript;
+    return 0;
+}
+
+static bool UI_ModOptions_ActionHas(const itemDef_s *item, const char *text)
+{
+    for ( GenericEventScript *script = UI_ModOptions_Action(item); script; script = script->next )
+        if ( script->action && strstr(script->action, text) )
+            return true;
+    return false;
+}
+
+// Gives menu a new item array: its first 'at' items, copies of 'add' items, the rest.
+static void UI_ModOptions_InsertItems(menuDef_t *menu, int at, itemDef_s *const *add, int addCount)
+{
+    itemDef_s **items = (itemDef_s **)UI_Alloc(sizeof(itemDef_s *) * (menu->itemCount + addCount), 4);
+
+    memcpy(items, menu->items, sizeof(itemDef_s *) * at);
+    for ( int i = 0; i < addCount; ++i )
+    {
+        items[at + i] = (itemDef_s *)UI_Alloc(sizeof(itemDef_s), 8);
+        *items[at + i] = *add[i];
+        items[at + i]->parent = menu;
+    }
+    memcpy(items + at + addCount, menu->items + at, sizeof(itemDef_s *) * (menu->itemCount - at));
+    menu->items = items;
+    menu->itemCount += addCount;
+}
+
+// mod: adds the "Mod options" page (ui/bo1_mod_options.menu, a loose text file; see its top for how to add a setting)
+// to the settings screen. The retail settings menus are compiled into the zones, and each page carries its own copy of
+// the window frame and the left-hand list, so the page takes copies of those items from options_game, and the list's new
+// button goes into every page that has the list. Runs on every UI load: the zones' menus may be new ones, or still
+// have the button. Everything lives in permanent memory (ui_permanentAlloc), as the menus outlive the level.
+static void UI_ModOptions_Load(UiContext *dc)
+{
+    static menuDef_t *page, *tab;
+    static itemDef_s **pageItems; // the page's own items, without the copied frame
+    static int pageItemCount;
+    const char *file = "ui/bo1_mod_options.menu";
+    menuDef_t *base;
+    int frameCount;
+
+    if ( !page || !tab )
+    {
+        MenuList *list = UI_LoadMenu_Permanent(file, 3);
+        page = tab = 0;
+        for ( int i = 0; list && i < list->menuCount; ++i )
+        {
+            if ( !I_stricmp(list->menus[i]->window.name, "bo1_mod_options") )
+                page = list->menus[i];
+            else if ( !I_stricmp(list->menus[i]->window.name, "bo1_mod_options_tab") )
+                tab = list->menus[i];
+        }
+        if ( !page || !tab || !tab->itemCount )
+        {
+            Com_PrintWarning(13, "WARNING: no mod options page: '%s' is missing or has errors\n", file);
+            page = tab = 0;
+            return;
+        }
+        pageItems = page->items;
+        pageItemCount = page->itemCount;
+    }
+
+    base = Menus_FindByName(dc, "options_game");
+    if ( !base || dc->menuCount >= ARRAY_COUNT(dc->Menus) )
+        return;
+    // the frame and the list are the items before the page's title, the first one right of the list
+    for ( frameCount = 0; frameCount < base->itemCount; ++frameCount )
+        if ( base->items[frameCount]->window.rect.x > -76.0f && base->items[frameCount]->window.rect.x < -75.0f )
+            break;
+
+    ui_permanentAlloc = true;
+    const char *tabName = tab->items[tab->itemCount - 1]->window.name;
+    for ( int m = 0; m < dc->menuCount; ++m )
+    {
+        menuDef_t *menu = dc->Menus[m];
+        bool hasList = false, hasTab = false;
+
+        if ( !menu || !menu->window.name || I_strnicmp(menu->window.name, "options_", 8) )
+            continue;
+        for ( int i = 0; i < menu->itemCount; ++i )
+        {
+            const itemDef_s *item = menu->items[i];
+            hasTab = hasTab || (item->window.name && !I_stricmp(item->window.name, tabName));
+            hasList = hasList || UI_ModOptions_ActionHas(item, "open options_graphics ;");
+        }
+        if ( hasList && !hasTab )
+        {
+            UI_ModOptions_InsertItems(menu, menu->itemCount, tab->items, tab->itemCount);
+            if ( menu == base )
+                Com_Printf(13, "mod options: page added, %d frame items\n", frameCount);
+        }
+    }
+
+    page->items = pageItems;
+    page->itemCount = pageItemCount;
+    UI_ModOptions_InsertItems(page, 0, base->items, frameCount);
+    // The retail buttons close the retail pages by name before they open another one; make them close this page too.
+    for ( int i = 0; i < frameCount; ++i )
+    {
+        itemDef_s *item = page->items[i];
+        if ( !UI_ModOptions_ActionHas(item, "open ") )
+            continue;
+        GenericEventHandler *handler = (GenericEventHandler *)UI_Alloc(sizeof(GenericEventHandler), 4);
+        GenericEventScript *script = (GenericEventScript *)UI_Alloc(sizeof(GenericEventScript), 4);
+        script->action = "close bo1_mod_options ; ";
+        script->next = UI_ModOptions_Action(item);
+        handler->name = "action";
+        handler->eventScript = script;
+        for ( const GenericEventHandler *old = item->onEvent; old; old = old->next )
+        {
+            if ( !I_stricmp(old->name, "action") )
+                continue;
+            GenericEventHandler *copy = (GenericEventHandler *)UI_Alloc(sizeof(GenericEventHandler), 4);
+            *copy = *old;
+            copy->next = handler->next;
+            handler->next = copy;
+        }
+        item->onEvent = handler;
+    }
+    UI_ModOptions_InsertItems(page, page->itemCount, tab->items, tab->itemCount);
+    ui_permanentAlloc = false;
+
+    page->window.rect = base->window.rect;
+    page->initialRectInfo = base->initialRectInfo;
+    dc->Menus[dc->menuCount++] = page;
+}
+
 void __cdecl UI_LoadIngameMenus(int contextIndex)
 {
     const char *v1; // eax
@@ -3995,6 +4129,8 @@ void __cdecl UI_LoadIngameMenus(int contextIndex)
             commandRegistered = true;
         }
         UI_ModFov_PatchMenus(&uiInfo->uiDC); // mod: bo1_mod_fov
+        if ( bo1_zombies && bo1_zombies->current.enabled )
+            UI_ModOptions_Load(&uiInfo->uiDC); // mod
     }
 }
 
