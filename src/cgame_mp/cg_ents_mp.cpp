@@ -1975,6 +1975,17 @@ void __cdecl CG_ScriptMover(int localClientNum, centity_s *cent)
             if ( (cent->nextState.lerp.eFlags2 & 0x4000000) != 0 )
                 renderFxFlags |= 0x200000u;
             burnFraction = CG_ScriptMover_GetBurnFraction(localClientNum, cent);
+            float scale = 1.0f;
+            const ShaderConstantSet *constantSet = nullptr;
+            if ( zombiemode && zombiemode->current.enabled )
+            {
+                // zombies: SP CG_ScriptMover (SP 0x00777F9D): SetScale's 16 bits (0 = not set), and the constant set a
+                // client script mapped.
+                if ( s1->lerp.u.scriptMover.scale )
+                    scale = s1->lerp.u.scriptMover.scale * (1.0f / 6553.5f);
+                if ( R_ShaderConstantSetIsUsed(&cent->pose.constantSet) )
+                    constantSet = &cent->pose.constantSet;
+            }
             R_AddDObjToScene(
                 obj,
                 &cent->pose,
@@ -1987,10 +1998,10 @@ void __cdecl CG_ScriptMover(int localClientNum, centity_s *cent)
                 cent->pose.wetness,
                 -1,
                 -1,
-                0,
+                constantSet,
                 0,
                 0.0,
-                1.0);
+                scale);
         }
     }
 }
@@ -4590,6 +4601,10 @@ void __cdecl CG_Vehicle(int localClientNum, centity_s *cent)
     }
 }
 
+// zombies: the entity was new in the snapshot that changed its client flags (set by CG_UpdateClientFlags, taken by the
+// callback). The local player's callback runs on predictedPlayerEntity, which has the same number.
+bool cg_clientFlagNewEnt[MAX_LOCAL_CLIENTS][MAX_CL_ENTNUM];
+
 void __cdecl CG_ClientFlagCallback(int localClientNum, centity_s *cent)
 {
     unsigned __int16 t; // [esp+0h] [ebp-Ch]
@@ -4620,17 +4635,37 @@ void __cdecl CG_ClientFlagCallback(int localClientNum, centity_s *cent)
         {
             __debugbreak();
         }
+        // zombies: SP 0x00897930 passes newEnt (1 or undefined) last, and ends with the whole 16-bit value when it changed.
+        const bool sp = zombiemode && zombiemode->current.enabled;
+        const bool pending = ((*((unsigned int *)cent + 201) >> 22) & 1) != 0;
+        const int entnum = cent->nextState.number;
+        const bool newEnt = sp && cg_clientFlagNewEnt[localClientNum][entnum];
+        cg_clientFlagNewEnt[localClientNum][entnum] = false;
         for ( flagNum = 0; flagNum < 16; ++flagNum )
         {
             if ( CG_ClientFlagIsActive(cent, flagNum) )
             {
                 flagSet = CG_ClientFlagIsSet(cent, flagNum);
+                if ( sp )
+                {
+                    if ( newEnt )
+                        Scr_AddInt(1, SCRIPTINSTANCE_CLIENT);
+                    else
+                        Scr_AddUndefined(SCRIPTINSTANCE_CLIENT);
+                }
                 Scr_AddInt(flagSet, SCRIPTINSTANCE_CLIENT);
                 Scr_AddInt(flagNum, SCRIPTINSTANCE_CLIENT);
                 Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
-                t = CScr_ExecEntThread(cent, cg_scr_data.clientFlagCB, 3u);
+                t = CScr_ExecEntThread(cent, cg_scr_data.clientFlagCB, sp ? 4u : 3u);
                 Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
             }
+        }
+        if ( sp && pending && cg_scr_data.clientFlagAsValCB )
+        {
+            Scr_AddInt(CG_GetEntity(localClientNum, entnum)->nextState.lerp.eFlags2 & 0xFFFF, SCRIPTINSTANCE_CLIENT);
+            Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
+            t = CScr_ExecEntThread(cent, cg_scr_data.clientFlagAsValCB, 2u);
+            Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
         }
         *((unsigned int *)cent + 201) &= ~0x400000u;
     }

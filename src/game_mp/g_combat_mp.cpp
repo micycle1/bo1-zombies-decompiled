@@ -239,18 +239,39 @@ void __cdecl player_die(
             if ( turret->pTurretInfo )
                 G_ClientStopUsingTurret(turret);
         }
-        if ( attacker->s.eType == 11 && attacker->r.ownerNum.isDefined() )
-            attacker = attacker->r.ownerNum.ent();
-        ScrNotify_FaceEvent(self, scr_const.death);
-        isFlared = self->client->ps.visionSetLerpRatio > 0.001;
-        Scr_AddBool(self->client->ps.poisoned, SCRIPTINSTANCE_SERVER);
-        Scr_AddBool(isFlared, SCRIPTINSTANCE_SERVER);
-        Scr_AddEntity(attacker, SCRIPTINSTANCE_SERVER);
-        Scr_Notify(self, scr_const.flared_or_tabuned_death, 3u);
-        Scr_AddString(weaponName, SCRIPTINSTANCE_SERVER);
-        Scr_AddBool(meansOfDeath == 9, SCRIPTINSTANCE_SERVER);
-        Scr_AddEntity(attacker, SCRIPTINSTANCE_SERVER);
-        Scr_Notify(self, scr_const.death, 3u);
+        const bool spLevel = G_SP_IsSPLevel();
+        if ( spLevel )
+        {
+            // zombies: SP player_die (SP 0x00482EC0): "death" carries (attacker, cause, weaponName, inflicter); no
+            // flared / tabuned notify, and a turret's kill stays the turret's.
+            ScrNotify_FaceEvent(self, scr_const.death);
+            if ( inflictor )
+                Scr_AddEntity(inflictor, SCRIPTINSTANCE_SERVER);
+            else
+                Scr_AddUndefined(SCRIPTINSTANCE_SERVER);
+            if ( iWeapon )
+                Scr_AddString(BG_WeaponName(iWeapon), SCRIPTINSTANCE_SERVER);
+            else
+                Scr_AddUndefined(SCRIPTINSTANCE_SERVER);
+            Scr_AddConstString(*modNames[meansOfDeath], SCRIPTINSTANCE_SERVER);
+            Scr_AddEntity(attacker, SCRIPTINSTANCE_SERVER);
+            Scr_Notify(self, scr_const.death, 4u);
+        }
+        else
+        {
+            if ( attacker->s.eType == 11 && attacker->r.ownerNum.isDefined() )
+                attacker = attacker->r.ownerNum.ent();
+            ScrNotify_FaceEvent(self, scr_const.death);
+            isFlared = self->client->ps.visionSetLerpRatio > 0.001;
+            Scr_AddBool(self->client->ps.poisoned, SCRIPTINSTANCE_SERVER);
+            Scr_AddBool(isFlared, SCRIPTINSTANCE_SERVER);
+            Scr_AddEntity(attacker, SCRIPTINSTANCE_SERVER);
+            Scr_Notify(self, scr_const.flared_or_tabuned_death, 3u);
+            Scr_AddString(weaponName, SCRIPTINSTANCE_SERVER);
+            Scr_AddBool(meansOfDeath == 9, SCRIPTINSTANCE_SERVER);
+            Scr_AddEntity(attacker, SCRIPTINSTANCE_SERVER);
+            Scr_Notify(self, scr_const.death, 3u);
+        }
         switch ( meansOfDeath )
         {
             case 0x11u:
@@ -314,6 +335,8 @@ void __cdecl player_die(
         self->r.contents = 0x4000000;
         if ( (self->client->ps.eFlags2 & 0x10000000) == 0 )
         {
+            if ( spLevel )
+                self->r.currentAngles[0] = 0.0f; // zombies: SP clears pitch and roll
             self->r.currentAngles[2] = 0.0f;
             LookAtKiller(self, inflictor, attacker);
             viewangles = self->client->ps.viewangles;
@@ -322,11 +345,16 @@ void __cdecl player_die(
             viewangles[2] = self->r.currentAngles[2];
             self->s.loopSoundId = 0;
             self->s.loopSoundFade = 0;
-            Sentient_Dissociate(self->sentient);
+            // zombies: SP only records the attacker; the zombies drop a dead player at their next threat update
+            // (Actor_UpdateThreat, SP 0x005652A4), so the melee script that killed him still has self.enemy.
+            if ( spLevel )
+                self->sentient->lastAttacker.setEnt(attacker);
+            else
+                Sentient_Dissociate(self->sentient);
             if ( (self->client->ps.eFlags & 0x4000) != 0 )
                 VEH_UnlinkPlayer(self, 0, (char*)"player_die");
             SV_UnlinkEntity(self);
-            self->r.maxs[2] = 30.0f;
+            self->r.maxs[2] = spLevel ? 16.0f : 30.0f;
             if ( self->r.maxs[2] < self->r.mins[2]
                 && !Assert_MyHandler(
                             "C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\g_combat_mp.cpp",

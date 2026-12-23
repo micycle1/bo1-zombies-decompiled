@@ -940,7 +940,8 @@ void __cdecl CL_GamepadMove(int localClientNum, usercmd_s *cmd)
             if ( (LocalClientGlobals->snap.ps.pm_flags & 0x800) == 0 && LocalClientGlobals->snap.ps.weaponstate != 35 )
             {
                 pitch = CL_GamepadAxisValue(localClientNum, 4u);
-                pitch = (float)(Dvar_GetBool("input_invertPitch") ? 1 : -1) * pitch;
+                // zombies: SP CL_GamepadMove (SP 0x00881F7C) ignores the pitch inversion in Dead Ops Arcade
+                pitch = (float)(!(zombietron && zombietron->current.enabled) && Dvar_GetBool("input_invertPitch") ? 1 : -1) * pitch;
                 yaw = -CL_GamepadAxisValue(localClientNum, 3u);
                 forward = CL_GamepadAxisValue(localClientNum, 1u);
                 side = CL_GamepadAxisValue(localClientNum, 0);
@@ -1008,7 +1009,24 @@ void __cdecl CL_GamepadMove(int localClientNum, usercmd_s *cmd)
                     for ( j = 0; j < 2; ++j )
                         aimInput.button_bits.array[j] = cmd->button_bits.array[j];
                     aimInput.localClientNum = localClientNum;
-                    AimAssist_UpdateGamePadInput(&aimInput, &aimOutput);
+                    if ( player_topDownCamMode->current.integer && LocalClientGlobals->snap.ps.pm_type != 2 )
+                    {
+                        // zombies: SP 0x00882224: under the top-down camera the right stick is the direction to face, and
+                        // pushing it fully fires (attack and the two vehicle attack buttons).
+                        if ( player_topDownCamMode->current.integer >= 2
+                            && sqrtf((yaw * yaw) + (pitch * pitch)) > 0.9f
+                            && LocalClientGlobals->snap.ps.pm_type < 9 )
+                        {
+                            cmd->button_bits.setBit(0);
+                            cmd->button_bits.setBit(0x22u);
+                            cmd->button_bits.setBit(0x23u);
+                        }
+                        AimAssist_UpdateTopDownGamePad(&aimInput, &aimOutput);
+                    }
+                    else
+                    {
+                        AimAssist_UpdateGamePadInput(&aimInput, &aimOutput);
+                    }
                     LocalClientGlobals->viewangles[0] = aimOutput.pitch;
                     LocalClientGlobals->viewangles[1] = aimOutput.yaw;
                     cmd->meleeChargeYaw = aimOutput.meleeChargeYaw;
@@ -1160,7 +1178,10 @@ void __cdecl CL_MouseMove(int localClientNum, usercmd_s *cmd)
         {
             mx = mx * accelSensitivity;
             my = my * accelSensitivity;
-            if ( mx != 0.0 || my != 0.0 )
+            // zombies: SP CL_MouseMove (SP 0x00881A28): under the top-down camera (Dead Ops Arcade) the mouse does not turn
+            // the view; it moves the direction to face (AimAssist_UpdateTopDownMouse, below).
+            const bool topDown = player_topDownCamMode->current.integer && LocalClientGlobals->snap.ps.pm_type != 2;
+            if ( !topDown && (mx != 0.0 || my != 0.0) )
             {
                 yawMove = 0;
                 pitchMove = 0;
@@ -1247,7 +1268,8 @@ void __cdecl CL_MouseMove(int localClientNum, usercmd_s *cmd)
                 cmd->pitchmove = ClampChar(pitchMove + cmd->pitchmove);
                 cmd->yawmove = ClampChar(yawMove + cmd->yawmove);
             }
-            if ( (LocalClientGlobals->snap.ps.eFlags2 & 0x40000) == 0 )
+            if ( (LocalClientGlobals->snap.ps.eFlags2 & 0x40000) == 0
+                && (!topDown || CG_ShouldUpdateViewAngles(localClientNum)) )
             {
                 for ( i = 0; i < 2; ++i )
                     aimInput.button_bits.array[i] = 0;
@@ -1260,7 +1282,16 @@ void __cdecl CL_MouseMove(int localClientNum, usercmd_s *cmd)
                 for ( j = 0; j < 2; ++j )
                     aimInput.button_bits.array[j] = cmd->button_bits.array[j];
                 aimInput.localClientNum = 0;
-                AimAssist_UpdateMouseInput(&aimInput, &aimOutput);
+                if ( topDown )
+                {
+                    aimInput.pitchAxis = my;
+                    aimInput.yawAxis = mx;
+                    AimAssist_UpdateTopDownMouse(&aimInput, &aimOutput);
+                }
+                else
+                {
+                    AimAssist_UpdateMouseInput(&aimInput, &aimOutput);
+                }
                 LocalClientGlobals->viewangles[0] = aimOutput.pitch;
                 LocalClientGlobals->viewangles[1] = aimOutput.yaw;
                 cmd->meleeChargeYaw = aimOutput.meleeChargeYaw;
@@ -2107,6 +2138,13 @@ void __cdecl IN_Attack_Down()
         }
     }
     IN_KeyDown(&playersKb[0][17]);
+    // zombies: SP 0x008801EC: under the top-down camera the attack key also fires a vehicle (Dead Ops Arcade's tank)
+    if ( player_topDownCamMode && player_topDownCamMode->current.integer >= 2 && client->snap.valid
+        && client->snap.ps.pm_type != 2 && client->snap.ps.pm_type < 9 )
+    {
+        IN_KeyDown(&playersKb[0][KB_VEHICLEATTACK]);
+        IN_KeyDown(&playersKb[0][KB_VEHICLEATTACKSECOND]);
+    }
 }
 
 void __cdecl IN_Attack_Up()
@@ -2114,6 +2152,11 @@ void __cdecl IN_Attack_Up()
     gAttackEdgeDetected[0] = 0;
     IN_KeyUp(&playersKb[0][17]);
     IN_KeyUp(&playersKb[0][45]);
+    if ( player_topDownCamMode && player_topDownCamMode->current.integer >= 2 ) // zombies: SP 0x0088025C
+    {
+        IN_KeyUp(&playersKb[0][KB_VEHICLEATTACK]);
+        IN_KeyUp(&playersKb[0][KB_VEHICLEATTACKSECOND]);
+    }
 }
 
 void __cdecl IN_Breath_Down()
@@ -2381,10 +2424,19 @@ void __cdecl IN_Prone_Up()
     IN_KeyUp(&playersKb[0][27]);
 }
 
+// zombies: Dead Ops Arcade has no crouch or prone: SP's +stance, lowerstance, togglecrouch, toggleprone, goprone and
+// gocrouch return at once (SP 0x008807C0, 0x00880A70, 0x00880B00, 0x00880B40, 0x00880BB0, 0x00880BE0).
+static bool CL_StanceKeysDisabled()
+{
+    return zombietron && zombietron->current.enabled;
+}
+
 void __cdecl IN_Stance_Down()
 {
     clientActive_t *LocalClientGlobals; // [esp+4h] [ebp-8h]
 
+    if ( CL_StanceKeysDisabled() )
+        return;
     if ( CL_GetLocalClientConnectionState(0) >= 6 )
     {
         LocalClientGlobals = CL_GetLocalClientGlobals(0);
@@ -2497,6 +2549,8 @@ void __cdecl IN_LowerStance()
     StanceState stance; // [esp+0h] [ebp-10h]
     clientActive_t *LocalClientGlobals; // [esp+8h] [ebp-8h]
 
+    if ( CL_StanceKeysDisabled() )
+        return;
     if ( CL_GetLocalClientConnectionState(0) >= 6 && !playersKb[0][27].active && !playersKb[0][11].active )
     {
         LocalClientGlobals = CL_GetLocalClientGlobals(0);
@@ -2557,6 +2611,8 @@ void __cdecl IN_RaiseStance()
 
 void __cdecl IN_ToggleCrouch()
 {
+    if ( CL_StanceKeysDisabled() )
+        return;
     CL_ToggleStance(0, CL_STANCE_CROUCH);
 }
 
@@ -2575,16 +2631,22 @@ void __cdecl CL_ToggleStance(int localClientNum, StanceState preferredStance)
 
 void __cdecl IN_ToggleProne()
 {
+    if ( CL_StanceKeysDisabled() )
+        return;
     CL_ToggleStance(0, CL_STANCE_PRONE);
 }
 
 void __cdecl IN_GoProne()
 {
+    if ( CL_StanceKeysDisabled() )
+        return;
     CL_SetStance(0, CL_STANCE_PRONE);
 }
 
 void __cdecl IN_GoCrouch()
 {
+    if ( CL_StanceKeysDisabled() )
+        return;
     CL_SetStance(0, CL_STANCE_CROUCH);
 }
 

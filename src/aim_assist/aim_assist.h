@@ -255,6 +255,8 @@ void __cdecl AimAssist_ClearAutoMeleeTarget(AimAssistGlobals *aaGlob);
 char __cdecl AimAssist_UpdateAutoMeleeTarget(AimAssistGlobals *aaGlob, int localClientNum);
 void __cdecl AimAssist_SetAutoMeleeTarget(AimAssistGlobals *aaGlob, const AimScreenTarget *screenTarget);
 void __cdecl AimAssist_UpdateMouseInput(const AimInput *input, AimOutput *output);
+void AimAssist_UpdateTopDownMouse(const AimInput *input, AimOutput *output);   // zombies: SP 0x005C2180
+void AimAssist_UpdateTopDownGamePad(const AimInput *input, AimOutput *output); // zombies: SP 0x00486C70
 void __cdecl AimAssist_DrawDebugOverlay(int localClientNum);
 void __cdecl AimAssist_DrawCenterBox(
                 const AimAssistGlobals *aaGlob,

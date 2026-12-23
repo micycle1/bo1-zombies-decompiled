@@ -53,14 +53,16 @@ const NetFieldList *__cdecl MSG_GetStateFieldListForEntityType(int eType, bool i
         // zombies: SP sends animtreeIndex (es+0xd0, netfield name SP 0x009d8538, 4 bits) in every entity table;
         // the client builds a script model's anim tree from it (CG_GetAnimations SP 0x007766e0). KB appends it
         // to MP's script mover table in zombie mode only, with 7 bits for MAX_XANIMTREE_NUM (128) trees.
-        static NetField moverFields[73];
-        static const NetFieldList moverList = { moverFields, 73u, "spScriptMoverStateFields" };
+        // SetScale's lerp.u.scriptMover.scale (SP row 68, .rdata 0x00a5a898, 16 bits) likewise.
+        static NetField moverFields[74];
+        static const NetFieldList moverList = { moverFields, 74u, "spScriptMoverStateFields" };
         static bool moverInitialized;
         if (!moverInitialized)
         {
             memcpy(moverFields, scriptMoverStateFields, sizeof(scriptMoverStateFields));
             static_assert(sizeof(scriptMoverStateFields) == 72 * sizeof(NetField), "MP script mover table");
             moverFields[72] = { "animtreeIndex", (int)offsetof(entityState_s, animtreeIndex), 1, 7, 0u, "7", "0" };
+            moverFields[73] = { "lerp.u.scriptMover.scale", (int)offsetof(entityState_s, lerp.u.scriptMover.scale), 2, 16, 0u, "16", "0" };
             MSG_LoopThroughFields(&moverList);
             moverInitialized = true;
         }

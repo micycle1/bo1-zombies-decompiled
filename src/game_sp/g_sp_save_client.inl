@@ -30,7 +30,7 @@ static const SPEntitySaveField s_clientExtFields[] = {
 };
 static_assert(sizeof(gclient_s) == 0x29E0, "DERIVED client image");
 static_assert(sizeof(gclientSpExt) == 0x10 && sizeof(SPPlayerX1State) == 0xC
-    && sizeof(SPPlayerBuiltinState) == 0x10 && sizeof(SPClientSaveExt) == 0x30, "DERIVED client extension image");
+    && sizeof(SPPlayerBuiltinState) == 0x1C && sizeof(SPClientSaveExt) == 0x3C, "DERIVED client extension image");
 static_assert(sizeof(((usercmd_s *)0)->button_bits) == 8, "SP writes 8 button bytes");
 static_assert(sizeof(ActionSlotParam) == 4 && ARRAY_COUNT(((playerState_s *)0)->actionSlotType) == 4,
     "SP action slot pairs");

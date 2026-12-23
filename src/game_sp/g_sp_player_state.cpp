@@ -7,6 +7,7 @@
 #include "g_sp_savegame.h"
 #include <game_mp/g_scr_main_mp.h>
 #include <game_mp/g_active_mp.h>
+#include <game_mp/g_team_mp.h>
 #include <game/turret.h>
 #include <bgame/bg_animation.h>
 #include <server/server.h>
@@ -118,6 +119,75 @@ void G_SP_ClearPlayerBuiltinState(gclient_s *client)
     memset(&s_playerState[clientNum], 0, sizeof(s_playerState[clientNum]));
     G_SP_ClearPlayerX1State(clientNum); // lane x1 side state
     G_SP_ClearZombietronClientState(clientNum); // lane Z side state
+}
+
+// zombies: ClientSpawn (SP 0x00480170): the health shield is on until a script turns it off (enablehealthshield)
+void G_SP_PlayerSpawned(unsigned int clientNum)
+{
+    SPPlayerBuiltinState &state = G_SP_PlayerBuiltinState(clientNum);
+    state.healthShield = true;
+    state.healthShieldUsed = false;
+    state.healthShieldEnd = 0;
+    state.touchFirstTime = 0;
+    state.touchLastTime = 0;
+}
+
+// zombies: finishplayerdamage's health shield (SP 0x007DADF0 -> 0x00634AB0): the first hit that would kill a player since
+// he was last at full health leaves him 1 health, for player_deathInvulnerableTime.
+void G_SP_ApplyHealthShield(gentity_s *ent, gentity_s *attacker, int oldHealth, int mod)
+{
+    SPPlayerBuiltinState &state = G_SP_PlayerBuiltinState(ent->s.number);
+    if ( !state.healthShield )
+        return;
+    if ( attacker && attacker->client && !OnSameTeam(attacker, ent) )
+        return;
+    if ( oldHealth == ent->client->ps.stats[2] )
+        state.healthShieldUsed = false;
+    if ( ent->health == oldHealth || ent->health > 0 || oldHealth <= 0 )
+        return;
+    if ( !(mod == 1 || mod == 2 || mod == 9
+        || ((mod == 5 || mod == 6) && Dvar_GetBool("player_deathInvulnerableToProjectile"))
+        || (mod == 7 && Dvar_GetBool("player_deathInvulnerableToMelee"))) )
+    {
+        return;
+    }
+    if ( !state.healthShieldUsed )
+    {
+        state.healthShieldUsed = true;
+        state.healthShieldEnd = level.time + Dvar_GetInt("player_deathInvulnerableTime");
+    }
+    if ( level.time < state.healthShieldEnd )
+        ent->health = 1;
+}
+
+// zombies: the push of SP's player touch handler (SP 0x007D5880): an actor closer than 30 units slides the player away
+static bool G_SP_PushTouchingPlayer(gentity_s *self, gentity_s *other, const SPPlayerBuiltinState &state)
+{
+    if ( (other->r.contents & 0xC000) == 0 || (other->s.lerp.eFlags2 & 0x1000000) != 0 ) // SetPlayerCollision( 0 )
+        return false;
+    if ( (self->client->ps.eFlags & 0x300) != 0 || self->tagInfo )
+        return false;
+    if ( level.time < state.touchLastTime + 500 && level.time >= state.touchFirstTime + 20000 )
+        return true; // pushed for 20 s: stop
+    float dir[2] = { self->r.currentOrigin[0] - other->r.currentOrigin[0], self->r.currentOrigin[1] - other->r.currentOrigin[1] };
+    if ( dir[0] * dir[0] + dir[1] * dir[1] >= 900.0f )
+        return false;
+    const float dist = Vec2Normalize(dir);
+    self->client->ps.velocity[0] = dir[0] * (30.0f - dist) * 20.0f;
+    self->client->ps.velocity[1] = dir[1] * (30.0f - dist) * 20.0f;
+    return true;
+}
+
+// zombies: touch of SP's player entity handlers (SP 0x00416410; MP has none). NOT PORTED: its pile-up part, which only
+// concerns actors that are not the player's enemies.
+void __cdecl G_SP_PlayerTouch(gentity_s *self, gentity_s *other, int)
+{
+    if ( !Com_IsSPLevel() || !self->client )
+        return;
+    SPPlayerBuiltinState &state = G_SP_PlayerBuiltinState(self->s.number);
+    if ( !G_SP_PushTouchingPlayer(self, other, state) )
+        state.touchFirstTime = level.time;
+    state.touchLastTime = level.time;
 }
 
 void G_SP_ClearLevelBuiltinState()

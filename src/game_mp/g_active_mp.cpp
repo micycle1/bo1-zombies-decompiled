@@ -1795,7 +1795,11 @@ void __cdecl G_RunClient(gentity_s *ent)
     {
         if ( ent->tagInfo )
         {
-            ent->client->ps.pm_type = ent->client->sess.sessionState != SESS_STATE_DEAD ? 1 : 10;
+            // zombies: SP ClientEndFrame (0x0047F828) goes by health; no script sets the 'dead' session state
+            if ( Com_IsSPLevel() )
+                ent->client->ps.pm_type = ent->client->ps.stats[0] > 0 ? 1 : 10;
+            else
+                ent->client->ps.pm_type = ent->client->sess.sessionState != SESS_STATE_DEAD ? 1 : 10;
             G_SetFixedLink(ent, 2);
             G_SetOrigin(ent, ent->r.currentOrigin);
             G_SetAngle(ent, ent->r.currentAngles);
@@ -2583,6 +2587,11 @@ void __cdecl ClientEndFrame(gentity_s *ent)
             else if ( client->lastStand )
             {
                 client->ps.pm_type = 6;
+            }
+            else if ( Com_IsSPLevel() && client->ps.stats[0] <= 0 )
+            {
+                // zombies: SP ClientThink_real (SP 0x0069D526): a dead player stays pm_type 9 / 10 until he spawns
+                client->ps.pm_type = (ent->tagInfo != 0) + 9;
             }
             else if ( client->ps.pm_type != 8 )
             {

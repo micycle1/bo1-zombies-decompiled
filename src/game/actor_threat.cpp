@@ -264,29 +264,37 @@ void __fastcall Actor_UpdateThreat(actor_s *self)
             DebugThreatStringSimple(self, enemy->ent, (char *)"client not-playing", colorRed);
             continue;
         }
+        // zombies: SP Actor_UpdateThreat (SP 0x005652A4) skips a dead client here, and has none of MP's owner / vehicle /
+        // ghost perk / noclip tests below.
+        const bool spLevel = G_SP_IsSPLevel();
+        if ( spLevel && enemy->ent->client && enemy->ent->health <= 0 )
+        {
+            DebugThreatStringSimple(self, enemy->ent, (char *)"client dead", colorRed);
+            continue;
+        }
         if ( self->sentient != enemy )
         {
             //if ( EntHandle::isDefined(&self->sentient->scriptOwner)
-            if ( self->sentient->scriptOwner.isDefined()
+            if ( !spLevel && self->sentient->scriptOwner.isDefined()
                 //&& enemy->ent == EntHandle::ent(&self->sentient->scriptOwner) )
                 && enemy->ent == self->sentient->scriptOwner.ent() )
             {
                 DebugThreatStringSimple(self, enemy->ent, (char *)"client is owner", colorRed);
                 continue;
             }
-            if ( enemy->ent->actor
+            if ( !spLevel && (enemy->ent->actor
                 //&& EntHandle::isDefined(&self->sentient->scriptOwner)
                 && self->sentient->scriptOwner.isDefined()
                 //&& EntHandle::isDefined(&enemy->scriptOwner)
                 && enemy->scriptOwner.isDefined()
                 //&& (v3 = EntHandle::ent(&self->sentient->scriptOwner), v3 == EntHandle::ent(&enemy->scriptOwner))
                 && (v3 = self->sentient->scriptOwner.ent(), v3 == enemy->scriptOwner.ent())
-                || enemy->ent->actor )
+                || enemy->ent->actor) )
             {
                 DebugThreatStringSimple(self, enemy->ent, (char *)"same owner so friendly", colorRed);
                 continue;
             }
-            if ( enemy->ent->client && (enemy->ent->client->ps.eFlags & 0x4000) != 0 )
+            if ( !spLevel && enemy->ent->client && (enemy->ent->client->ps.eFlags & 0x4000) != 0 )
             {
                 veh = &g_entities[enemy->ent->client->ps.viewlocked_entNum];
                 if ( !veh
@@ -300,12 +308,12 @@ void __fastcall Actor_UpdateThreat(actor_s *self)
                     continue;
                 }
             }
-            if ( !perk_dogsAttackGhost->current.enabled && enemy->ent->client && (enemy->ent->client->ps.perks[1] & 8) != 0 )
+            if ( !spLevel && !perk_dogsAttackGhost->current.enabled && enemy->ent->client && (enemy->ent->client->ps.perks[1] & 8) != 0 )
             {
                 DebugThreatStringSimple(self, enemy->ent, (char *)"client has ghost perk", colorRed);
                 continue;
             }
-            if ( enemy->ent->client && (enemy->ent->client->flags & 1) != 0 )
+            if ( !spLevel && enemy->ent->client && (enemy->ent->client->flags & 1) != 0 )
             {
                 DebugThreatStringSimple(self, enemy->ent, (char *)"client has no clip", colorRed);
                 continue;

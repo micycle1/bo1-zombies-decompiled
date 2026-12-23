@@ -83,6 +83,8 @@ void __cdecl R_Cinematic_StartPlayback_Internal(const char *name, unsigned int p
 void __cdecl R_Cinematic_StartNextPlayback();
 bool __cdecl R_Cinematic_IsNextReady_Internal();
 void __cdecl R_Cinematic_StopPlayback();
+bool R_Cinematic_TakeFirstFrameNotify(); // zombies: the playing cinematic decoded its first frame (once)
+bool R_Cinematic_TakeLastFrameNotify();  // zombies: ... reached its last frame (once)
 int __cdecl _UpdateFrameCallback();
 void __cdecl R_Cinematic_UpdateFrame_Core(bool force_wait);
 char __cdecl R_Cinematic_AreHunksOpen();

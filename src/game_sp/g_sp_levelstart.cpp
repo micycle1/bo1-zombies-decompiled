@@ -73,6 +73,9 @@ void G_SP_RegisterLevelDvars()
     _Dvar_RegisterInt("g_player_maxhealth", 100, 10, 2000, 0x2000, "Player maximum health"); // SP 0x007E0CB7
     _Dvar_RegisterFloat("player_damageMultiplier", 1.0f, 0.0f, 1000.0f, 0x3000, "Player damage multiplier"); // SP 0x007E0CEB
     _Dvar_RegisterInt("player_deathInvulnerableTime", 1000, 0, 0x7FFFFFFF, 0x3080, "Player death invulnerability time"); // SP 0x007E185C
+    // read by G_SP_ApplyHealthShield (SP 0x00634AB0)
+    _Dvar_RegisterBool("player_deathInvulnerableToMelee", false, 0x2080, "Death invulnerability also covers melee");
+    _Dvar_RegisterBool("player_deathInvulnerableToProjectile", true, 0x2080, "Death invulnerability also covers projectiles");
     // zombies: SP 0x006982DF..0x00698364, read by G_SP_UpdateSkillDvars (SP 0x00640590).
     _Dvar_RegisterInt("player_healthEasy", 500, 10, 2000, 0x2000, "");
     _Dvar_RegisterInt("player_healthMedium", 275, 10, 2000, 0x2000, "");

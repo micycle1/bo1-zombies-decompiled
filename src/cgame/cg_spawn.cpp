@@ -187,13 +187,14 @@ centity_s *__cdecl CG_Spawn(unsigned int localClientNum)
             return &cent->cent;
         }
     }
-    CG_PrintEntities(localClientNum);
-    if ( !Assert_MyHandler(
-                    "C:\\projects_pc\\cod\\codsrc\\src\\cgame\\cg_spawn.cpp",
-                    180,
-                    0,
-                    "Ran out of fake local centities") )
-        __debugbreak();
+    // zombies: not fatal. SP CG_Spawn (0x005B5AF0) lists the entities and returns 0, so spawn() / spawnfx() give the
+    // script undefined. MP asserts here (cg_spawn.cpp:180). Dead Ops Arcade gets here in long games: its script never
+    // deletes the sound entity of a hazard that was removed while active.
+    static bool s_listed;
+    if ( !s_listed )
+        CG_PrintEntities(localClientNum);
+    s_listed = true;
+    Com_PrintWarning(14, "Ran out of fake local centities\n");
     return 0;
 }
 

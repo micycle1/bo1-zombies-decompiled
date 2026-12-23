@@ -1733,6 +1733,8 @@ void __cdecl CG_EntityEvent(int localClientNum, centity_s *cent, int event)
                 case EV_SLIDE_START:
                     if (!cgameGlob->slideFakeEnt)
                         cgameGlob->slideFakeEnt = CG_Spawn(localClientNum);
+                    if (!cgameGlob->slideFakeEnt) // zombies: all client entities in use
+                        return;
                     v53 = cgameGlob->slideFakeEnt->pose.origin;
                     *v53 = cent->pose.origin[0];
                     v53[1] = cent->pose.origin[1];

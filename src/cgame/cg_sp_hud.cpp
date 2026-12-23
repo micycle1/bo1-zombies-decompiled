@@ -22,6 +22,7 @@
 #include <win32/win_shared.h>
 #include <sound/snd_public_async.h>
 #include <game_sp/g_scr_sp_zombietron.h>
+#include <algorithm>
 #include <stringed/stringed_hooks.h>
 #include <cgame/cg_hudelem.h>
 #include <gfx_d3d/r_rendercmds.h>
@@ -651,6 +652,9 @@ static const scoreBarColumn_s s_sbColumnsZombieOnline[8] = {
     { 9, 0.1f, "CGAME_SB_DOWNS", 1 }, { 10, 0.1f, "CGAME_SB_REVIVES", 1 }, { 11, 0.1f, "CGAME_SB_HEADSHOTS", 1 },
     { 3, 0.1f, "CGAME_SB_PING", 2 } };                                                             // 0x00a605d0
 
+static const scoreBarColumn_s s_sbColumnsZombietron[4] = {
+    { 0, 0.6f, "", 0 }, { 5, 0.05f, "", 0 }, { 2, 0.175f, "CGAME_SB_POINTS", 1 }, { 6, 0.175f, "CGAME_SB_KILLS", 1 } }; // 0x00a60440
+
 // the backdrop width, inlined in SP at every use (e.g. 0x00890b37..0x00890ba2)
 static float CG_SP_BackdropWidth()
 {
@@ -681,12 +685,16 @@ static float CG_SP_BackdropTop()
 // CG_GetScoreboardInfo (SP 0x00890d20; the count out in EAX, the table out in ECX). Only reached in zombiemode.
 static const scoreBarColumn_s *CG_SP_GetScoreboardInfo(int *numFields)
 {
-    if ( Dvar_GetBool("arcademode") || !zombiemode->current.enabled || Dvar_GetBool("zombietron") )
+    if ( Dvar_GetBool("arcademode") || !zombiemode->current.enabled )
     {
-        // NOT PORTED: the arcademode (0x00a60520 / 0x00a60360), zombietron (0x00a60440) and default
-        // (0x00a60480 / 0x00a602d0) tables. Five is zombiemode without zombietron.
+        // NOT PORTED: the arcademode (0x00a60520 / 0x00a60360) and default (0x00a60480 / 0x00a602d0) tables.
         *numFields = 0;
         return s_sbColumnsZombieSolo;
+    }
+    if ( Dvar_GetBool("zombietron") )
+    {
+        *numFields = 4;
+        return s_sbColumnsZombietron;
     }
     if ( onlinegame->current.enabled || Dvar_GetBool("systemlink") )
     {
@@ -855,7 +863,11 @@ static float CG_SP_DrawClientScore(
         barColor[3] = (float)((double)cg_ScoresColor_Transparency->current.value * (highlight ? 1.75 : 1.0) * (double)color[3]);
     else
         barColor[3] = color[3] * 0.5f;
-    // NOT PORTED: the zombietron bar colours by clientNum (SP 0x00891bb5..0x00891c32). Five is not zombietron.
+    if ( Dvar_GetBool("zombietron") ) // SP 0x00891bb5..0x00891c32
+    {
+        static const float colors[4][3] = { { 0.35f, 1.0f, 0.35f }, { 0.37f, 0.37f, 1.0f }, { 1.0f, 0.1f, 0.1f }, { 0.7f, 0.7f, 0.2f } };
+        Vec3Copy(colors[clientNum >= 0 && clientNum < 3 ? clientNum : 3], barColor);
+    }
     if ( zombiemode->current.enabled )
     {
         if ( clientNum == 0 )
@@ -936,7 +948,22 @@ static float CG_SP_DrawTeamOfClientScore(int localClientNum, const float *color,
     float rowColor[4];
 
     y = CG_SP_DrawScoreboard_ListBanner(y, (float)cg_scoreboardBannerHeight->current.integer);
-    if ( zombiemode->current.enabled && !Dvar_GetBool("zombietron") )
+    if ( zombiemode->current.enabled && Dvar_GetBool("zombietron") )
+    {
+        // SP 0x00890c10: by score, best first; equal scores by client number, highest first
+        int count = 0;
+        for ( int i = 0; i < com_maxclients->current.integer; ++i )
+        {
+            if ( cgameGlob->bgs.clientinfo[i].infoValid )
+                s_scoreBarRows[count++].clientNum = i;
+        }
+        std::sort(s_scoreBarRows, s_scoreBarRows + count, [cgameGlob](const scoreBarRow_s &a, const scoreBarRow_s &b) {
+            const int scoreA = cgameGlob->bgs.clientinfo[a.clientNum].score.score;
+            const int scoreB = cgameGlob->bgs.clientinfo[b.clientNum].score.score;
+            return scoreA != scoreB ? scoreA > scoreB : a.clientNum > b.clientNum;
+        });
+    }
+    else if ( zombiemode->current.enabled )
     {
         scoreBarRow_s *row = s_scoreBarRows;
         for ( int i = 0; i < com_maxclients->current.integer; ++i )

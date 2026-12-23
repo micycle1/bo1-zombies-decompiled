@@ -1618,7 +1618,12 @@ void __cdecl CG_UpdateClientFlags(int localClientNum, centity_s *cent, int oldEF
         __debugbreak();
     }
     if ( ((*((unsigned int *)cent + 201) >> 22) & 1) == 0 )
+    {
         CG_ClientFlagResetAll(cent);
+        cg_clientFlagNewEnt[localClientNum][cent->nextState.number] = false;
+    }
+    if ( newEnt )
+        cg_clientFlagNewEnt[localClientNum][cent->nextState.number] = true;
     if ( newEnt )
     {
         for ( i = 0; i < 16; ++i )

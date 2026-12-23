@@ -1085,6 +1085,22 @@ void __cdecl CG_CopyFlagsFromSnapshotEntity(int localClientNum)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     Entity = CG_GetEntity(localClientNum, cgameGlob->clientNum);
+    if ( zombiemode && zombiemode->current.enabled )
+    {
+        // zombies: hand the changed flags over once. SP runs the callbacks at the snapshot (SP 0x0053DBCB), one per change;
+        // KB runs them on the predicted entity and never cleared the snapshot entity's bits, so each flag that had ever
+        // changed called its client script again every frame.
+        if ( ((*((unsigned int *)Entity + 201) >> 22) & 1) != 0 )
+        {
+            cgameGlob->predictedPlayerEntity.flagIndex = Entity->flagIndex;
+            cgameGlob->predictedPlayerEntity.flagState = Entity->flagState;
+            *((unsigned int *)&cgameGlob->predictedPlayerEntity + 201) |= 0x400000u;
+            Entity->flagIndex = 0;
+            Entity->flagState = 0;
+            *((unsigned int *)Entity + 201) &= ~0x400000u;
+        }
+        return;
+    }
     cgameGlob->predictedPlayerEntity.flagIndex = Entity->flagIndex;
     cgameGlob->predictedPlayerEntity.flagState = Entity->flagState;
 }

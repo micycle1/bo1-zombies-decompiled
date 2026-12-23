@@ -51,6 +51,7 @@
 #include <EffectsCore/fx_load_obj.h>
 #include <gfx_d3d/r_model.h>
 #include "cg_ui_animate_mp.h"
+#include <cgame/cg_sp_hud.h>
 #include <ui_mp/ui_main_mp.h>
 
 GfxFog cg_serverVolFog;
@@ -548,14 +549,19 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist, bool loadgame)
         Com_Printf(14, "CG_MapRestart\n");
     // zombies (L4): SP CG_MapRestart (0x00490840) closes the UI (UI_SetActiveMenu(lc, 0) at 0x00490887) and clears
     // the cgame's cl_paused (0x004908AA) before the rest of the restart, so a Restart Level from the pause menu comes
-    // back unpaused with no menu. SP also sets cl_scoreDraw 1 (0x004908B7), an SP-only dvar KB does not have.
+    // back unpaused with no menu. SP also sets cl_scoreDraw 1 (0x004908B7) and clears the Dead Ops Arcade
+    // score bar's counters (0x0049089C).
     if ( zombiemode && zombiemode->current.enabled )
         UI_SetActiveMenu(localClientNum, UIMENU_NONE);
     CG_ClearCenterPrint(localClientNum);
     cgameGlob->cursorHintFade = 0;
     cgameGlob->lastHealthLerpDelay = 1;
     if ( zombiemode && zombiemode->current.enabled )
+    {
         Dvar_SetInt((dvar_s *)cg_paused, 0);
+        Dvar_SetIntByName("cl_scoreDraw", 1);
+        CG_SP_ResetZombietronHud(localClientNum);
+    }
     CG_ShutdownEntity(localClientNum, &cgameGlob->predictedPlayerEntity, 1);
     // zombies: SP's restart (loadgame_continue) rebuilds the cgame through CL_InitCGame, so the players' client DObjs
     // are gone when the client scripts restart; KB's fast restart keeps them. Until the player is spawned again the

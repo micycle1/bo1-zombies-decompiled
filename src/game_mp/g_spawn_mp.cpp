@@ -63,10 +63,13 @@ enum
 {
     ENTITY_FIELD_MP_COUNT = 15,
     ENTITY_FIELD_SP_EXT_BEGIN = 19,
-    ENTITY_FIELD_SP_VEH_BEGIN = 22
+    ENTITY_FIELD_SP_VEH_BEGIN = 22,
+    ENTITY_FIELD_SP_VEH_STATE_BEGIN = ENTITY_FIELD_SP_VEH_BEGIN + 38 // rows of scr_vehicle_s; before it, rows of vehicle_info_t
 };
 
 static void __cdecl Scr_SetSpVehicleTeam(gentity_s *ent, int offset);
+static void __cdecl Scr_SetSpVehicleLockHeight(gentity_s *ent, int offset);
+static void __cdecl Scr_SetSpVehicleField(gentity_s *ent, int offset);
 
 const ent_field_t fields_1[] =
 {
@@ -109,6 +112,54 @@ const ent_field_t fields_1[] =
   { "vteam", 0, { 4 }, F_INT, Scr_SetSpVehicleTeam },
   // zombies: SP row 53 isphysicsvehicle = the def's isNitrous (SP def +0x1c90, KB +7328: MP has 4 more button keys).
   { "isphysicsvehicle", 7328, { 4 }, F_INT, Scr_ReadOnlyField },
+  // zombies: Dead Ops Arcade's helicopter: scr_vehicle flag 0x200 (VEH_HandleHeliLockHeight); its tank: the turret tags.
+  { "lockheliheight", 0, { 4 }, F_INT, Scr_SetSpVehicleLockHeight },
+  { "turrettagarray", 0, { 4 }, F_INT, Scr_ReadOnlyField },
+  // zombies: the def's strings and floats, read-only, as in the client's table (cent_fields). _vehicle.gsc registers the
+  // effects, models and shocks they name for the map's vehicles; without them the client scripts' loadfx failed.
+  { "treadfxnamearray", 0, { 4 }, F_INT, Scr_ReadOnlyField },
+  { "deathmodel", 3916, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "exhaustfxname", 3984, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotormainidlefxname", 4052, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotormainstartfxname", 4116, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotormainrunningfxname", 4180, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotormainstopfxname", 4244, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotortailidlefxname", 4308, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotortailstartfxname", 4372, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotortailrunningfxname", 4436, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rotortailstopfxname", 4500, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "deathfxname", 6548, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "deathfxtag", 6612, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "deathfxsound", 6676, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "shootshock", 6752, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "shootrumble", 6816, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "secturrettype", 6892, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "secturrettag", 6956, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "secturretmodel", 7020, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "rumbletype", 7092, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "turretweapon", 428, { 64 }, F_LSTRING, Scr_ReadOnlyField },
+  { "radiusdamagemin", 6740, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "radiusdamagemax", 6744, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "radiusdamageradius", 6748, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "rumblescale", 7156, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "rumbleduration", 7160, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "rumbleradius", 7164, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "rumblebasetime", 7168, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "rumbleadditionaltime", 7172, { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  // zombies: rows of ent->scr_vehicle itself
+  { "vehspeed", offsetof(scr_vehicle_s, speed), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "velocity", offsetof(scr_vehicle_s, phys.vel), { 12 }, F_VECTOR, Scr_ReadOnlyField },
+  { "modelswapdelay", offsetof(scr_vehicle_s, modelSwapDelay), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "oneexhaust", offsetof(scr_vehicle_s, oneExhaust), { 4 }, F_INT, Scr_ReadOnlyField },
+  { "deathquakescale", offsetof(scr_vehicle_s, deathQuakeScale), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "deathquakeduration", offsetof(scr_vehicle_s, deathQuakeDuration), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "deathquakeradius", offsetof(scr_vehicle_s, deathQuakeRadius), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "secturretaicontrolled", offsetof(scr_vehicle_s, secTurretAiControlled), { 4 }, F_INT, Scr_ReadOnlyField },
+  { "frontarmorregen", offsetof(scr_vehicle_s, frontArmorRegen), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "addtocompass", offsetof(scr_vehicle_s, addToCompass), { 4 }, F_INT, Scr_ReadOnlyField },
+  { "pathlookpos", offsetof(scr_vehicle_s, pathPos.lookPos), { 12 }, F_VECTOR, Scr_ReadOnlyField },
+  { "heliheightlockoffset", offsetof(scr_vehicle_s, heliHeightLockOffset), { 4 }, F_FLOAT, Scr_ReadOnlyField },
+  { "turretrotscale", offsetof(scr_vehicle_s, turretRotScale), { 4 }, F_FLOAT, Scr_SetSpVehicleField },
   { NULL, 0, { 0 }, F_INT, NULL }
 };
 
@@ -166,6 +217,23 @@ static void __cdecl Scr_SetSpVehicleTeam(gentity_s *ent, int offset)
         Scr_Error("vehicle.team=: invalid team used must be 'axis', 'allies', or 'none'\n", 0);
 }
 
+static void __cdecl Scr_SetSpVehicleField(gentity_s *ent, int offset)
+{
+    if ( ent->scr_vehicle )
+        GScr_SetGenericField((unsigned __int8 *)ent->scr_vehicle, fields_1[offset].type, fields_1[offset].ofs, 0);
+}
+
+// zombies: lockheliheight (SP field table 0x00a55ed8: scr_vehicle flags, bit 0x200)
+static void __cdecl Scr_SetSpVehicleLockHeight(gentity_s *ent, int offset)
+{
+    if ( !ent->scr_vehicle )
+        return;
+    if ( Scr_GetInt(0, SCRIPTINSTANCE_SERVER) )
+        ent->scr_vehicle->flags |= 0x200;
+    else
+        ent->scr_vehicle->flags &= ~0x200;
+}
+
 // zombies: vehicle field getters (SP 0x00448690 dispatch): not a vehicle -> undefined. vehicleclass SP 0x006505d0
 // (class name of the def's type short at +0x40), vteam SP 0x00487c10, the def rows SP 0x005f8330 (generic read).
 static void __cdecl Scr_GetSpVehicleField(gentity_s *ent, int offset)
@@ -193,8 +261,44 @@ static void __cdecl Scr_GetSpVehicleField(gentity_s *ent, int offset)
             else
                 Scr_AddConstString(scr_const.none, SCRIPTINSTANCE_SERVER);
             break;
+        case 7:
+            Scr_AddInt((veh->flags & 0x200) != 0, SCRIPTINSTANCE_SERVER);
+            break;
+        case 8: // SP 0x004ABEE0: the def's turret tags that are set
+        {
+            const vehicle_info_t *def = BG_GetVehicleInfo(veh->infoIdx);
+            const char *tags[4] = { def->turretTag1, def->turretTag2, def->turretTag3, def->turretTag4 };
+            Scr_MakeArray(SCRIPTINSTANCE_SERVER);
+            for ( const char *tag : tags )
+            {
+                if ( tag[0] )
+                {
+                    Scr_AddString((char *)tag, SCRIPTINSTANCE_SERVER);
+                    Scr_AddArray(SCRIPTINSTANCE_SERVER);
+                }
+            }
+            break;
+        }
+        case 9: // SP 0x00540120, as the client's CScr_GetVehicleTreadFxArray
+        {
+            static const char *const surfaces[] = { "none", "bark", "brick", "carpet", "cloth", "concrete", "dirt", "flesh",
+                "foliage", "glass", "grass", "gravel", "ice", "metal", "mud", "paper", "plaster", "rock", "sand", "snow", "water",
+                "wood", "asphalt", "ceramic", "plastic", "rubber", "cushion", "fruit", "paintedmetal" };
+            const vehicle_info_t *def = BG_GetVehicleInfo(veh->infoIdx);
+            static_assert(ARRAY_COUNT(surfaces) <= ARRAY_COUNT(def->treadFx), "tread fx surfaces");
+            Scr_MakeArray(SCRIPTINSTANCE_SERVER);
+            for ( int i = 0; i < ARRAY_COUNT(surfaces); ++i )
+            {
+                const unsigned int key = SL_GetString((char *)surfaces[i], 0, SCRIPTINSTANCE_SERVER);
+                Scr_AddString((char *)def->treadFx[i], SCRIPTINSTANCE_SERVER);
+                Scr_AddArrayStringIndexed(key, SCRIPTINSTANCE_SERVER);
+                SL_RemoveRefToString(SCRIPTINSTANCE_SERVER, key);
+            }
+            break;
+        }
         default:
-            Scr_AddInt(*(const int *)(info + field->ofs), SCRIPTINSTANCE_SERVER);
+            GScr_GetGenericField(offset >= ENTITY_FIELD_SP_VEH_STATE_BEGIN ? (unsigned __int8 *)veh : (unsigned __int8 *)info,
+                field->type, field->ofs, 0);
             break;
     }
 }

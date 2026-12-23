@@ -339,6 +339,7 @@ team_t __cdecl G_GetVehicleOccupantsTeam(gentity_s *vehEnt);
 bool __cdecl G_IsVehicleSeatOccupied(gentity_s *ent, int seatIndex);
 int __cdecl G_GetVehicleSeatPlayerOccupies(gentity_s *ent, gentity_s *player);
 int __cdecl G_GetVehicleSeatToEnter(gentity_s *ent, gentity_s *player, bool scriptUse, int *entryPoint);
+extern bool g_vehicleScriptUse;
 int __cdecl G_GetEntryPointForSeat(gentity_s *ent, int seat);
 int __cdecl G_GetPlayerVehicleMantlePoint(gentity_s *ent, gentity_s *player);
 int __cdecl G_IsVehicleUsable(gentity_s *ent, gentity_s *player);

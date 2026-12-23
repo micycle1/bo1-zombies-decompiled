@@ -3031,8 +3031,10 @@ void __cdecl ScrCmd_UseBy(scr_entref_t entref)
     Scr_AddEntity(pOther, SCRIPTINSTANCE_SERVER);
     Scr_Notify(pEnt, scr_const.trigger, 1u);
     use = entityHandlers[pEnt->handler].use;
+    g_vehicleScriptUse = true;
     if ( use )
         use(pEnt, pOther, pOther);
+    g_vehicleScriptUse = false;
 }
 
 void __cdecl ScrCmd_IsTouching(scr_entref_t entref)
@@ -5179,7 +5181,7 @@ void __cdecl GScr_EnableAimAssist(scr_entref_t entref)
     gentity_s *ent; // [esp+8h] [ebp-4h]
 
     ent = GetEntity(entref);
-    if ( !ent->r.bmodel )
+    if ( !ent->r.bmodel && !Com_IsSPLevel() ) // zombies: no such check in SP (SP 0x00447b60); script models use it
         Scr_Error("Currently only supported on entities with brush models", 0);
     ent->s.lerp.eFlags |= 0x800u;
 }
@@ -5189,7 +5191,7 @@ void __cdecl GScr_DisableAimAssist(scr_entref_t entref)
     gentity_s *ent; // [esp+8h] [ebp-4h]
 
     ent = GetEntity(entref);
-    if ( !ent->r.bmodel )
+    if ( !ent->r.bmodel && !Com_IsSPLevel() ) // zombies: no such check in SP (SP 0x00447b60); script models use it
         Scr_Error("Currently only supported on entities with brush models", 0);
     ent->s.lerp.eFlags &= ~0x800u;
 }
@@ -6711,11 +6713,13 @@ void Scr_BulletTrace()
 
     pIgnoreEnt = 0;
     iIgnoreEntNum = 1023;
-    iClipMask = 0x280E033;
+    iClipMask = 0x280E033; // MP
     Scr_GetVector(0, vStart, SCRIPTINSTANCE_SERVER);
     Scr_GetVector(1u, vEnd, SCRIPTINSTANCE_SERVER);
     if ( !Scr_GetInt(2u, SCRIPTINSTANCE_SERVER) )
         iClipMask &= 0xFDFF7FFF;
+    if ( Com_IsSPLevel() ) // zombies: SP's masks (SP 0x007f8190 / 0x007f84a0)
+        iClipMask = Scr_GetInt(2u, SCRIPTINSTANCE_SERVER) ? 0x280E833 : 0x802833;
     if ( Scr_GetType(3u, SCRIPTINSTANCE_SERVER) == 1 && Scr_GetPointerType(3u, SCRIPTINSTANCE_SERVER) == 19 )
     {
         pIgnoreEnt = Scr_GetEntity(3u);
@@ -6778,11 +6782,13 @@ void Scr_BulletTracePassed()
 
     pIgnoreEnt = 0;
     iIgnoreEntNum = 1023;
-    iClipMask = 0x280E033;
+    iClipMask = 0x280E033; // MP
     Scr_GetVector(0, vStart, SCRIPTINSTANCE_SERVER);
     Scr_GetVector(1u, vEnd, SCRIPTINSTANCE_SERVER);
     if ( !Scr_GetInt(2u, SCRIPTINSTANCE_SERVER) )
         iClipMask &= 0xFDFF7FFF;
+    if ( Com_IsSPLevel() ) // zombies: SP's masks (SP 0x007f8190 / 0x007f84a0)
+        iClipMask = Scr_GetInt(2u, SCRIPTINSTANCE_SERVER) ? 0x280E833 : 0x802833;
     if ( Scr_GetType(3u, SCRIPTINSTANCE_SERVER) == 1 && Scr_GetPointerType(3u, SCRIPTINSTANCE_SERVER) == 19 )
     {
         pIgnoreEnt = Scr_GetEntity(3u);
@@ -14036,6 +14042,15 @@ void __cdecl GScr_SetTurretOwner(scr_entref_t entref)
     if ( ent->s.eType == 1 || ent->s.eType == 17 )
         Scr_Error("SetOwner can not be used for players or actors", 0);
     owner = Scr_GetEntity(0);
+    if ( Com_IsSPLevel() )
+    {
+        // zombies: SP SetTurretOwner (SP 0x007F59F0) sets the entity's owner, and nothing else. ShootTurret and the
+        // turret's kills then belong to the player.
+        if ( !ent->pTurretInfo )
+            Scr_Error(va("entity type '%s' is not a turret", SL_ConvertToString(ent->classname, SCRIPTINSTANCE_SERVER)), 0);
+        ent->r.ownerNum.setEnt(owner);
+        return;
+    }
     if ( !owner->client
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\game_mp\\g_scr_main_mp.cpp",
@@ -17530,6 +17545,12 @@ void __cdecl Scr_SetOrigin(gentity_s *ent, int)
 
     Scr_GetVector(0, org, SCRIPTINSTANCE_SERVER);
     G_SetOrigin(ent, org);
+    if ( ent->scr_vehicle && Com_IsSPLevel() )
+    {
+        // zombies: SP Scr_SetOrigin (SP 0x00530060) moves the vehicle's physics too, or its next think puts it back
+        Vec3Copy(org, ent->scr_vehicle->phys.origin);
+        VEH_Teleport(ent, org, ent->r.currentAngles, 0);
+    }
     if ( ent->r.linked )
         SV_LinkEntity(ent);
 }

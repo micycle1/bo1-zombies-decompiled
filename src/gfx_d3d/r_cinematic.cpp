@@ -539,6 +539,27 @@ bool __cdecl R_Cinematic_IsNextReady_Internal()
     return cinematicGlob.nextCinematicName[0] != 0;
 }
 
+static bool R_Cinematic_TakeNotify(bool *notify)
+{
+    if (!*notify)
+        return false;
+    Sys_EnterCriticalSection(CRITSECT_CINEMATIC); // the decode side sets it
+    const bool taken = *notify;
+    *notify = false;
+    Sys_LeaveCriticalSection(CRITSECT_CINEMATIC);
+    return taken;
+}
+
+bool R_Cinematic_TakeFirstFrameNotify()
+{
+    return R_Cinematic_TakeNotify(&cinematicGlob.firstFrameNotify);
+}
+
+bool R_Cinematic_TakeLastFrameNotify()
+{
+    return R_Cinematic_TakeNotify(&cinematicGlob.lastFrameNotify);
+}
+
 void __cdecl R_Cinematic_StopPlayback()
 {
     Sys_EnterCriticalSection(CRITSECT_CINEMATIC);

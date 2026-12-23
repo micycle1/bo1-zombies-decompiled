@@ -2,6 +2,7 @@
 #include <universal/q_shared.h>
 #include <clientscript/cscr_vm.h>
 #include <clientscript/scr_const.h>
+#include <qcommon/common.h>
 #include <game_mp/g_main_mp.h>
 #include "g_weapon.h"
 #include <game_mp/g_utils_mp.h>
@@ -2950,7 +2951,8 @@ void __cdecl G_SpawnVehicle(gentity_s *ent, char *typeName, int load)
     static colgeom_visitor_inlined_t<200> dummy_0;
 
     //veh->vehicle_cache.proximity_data.__vftable = dummy_0.__vftable;
-    veh->vehicle_cache.proximity_data = dummy_0;
+    // The memset above cleared its vtable, and an assignment does not set it: VEH_GroundPlant then called through null.
+    new (&veh->vehicle_cache.proximity_data) colgeom_visitor_inlined_t<200>();
 
     //colgeom_visitor_inlined_t<500>::reset(&veh->vehicle_cache.proximity_data);
     veh->vehicle_cache.proximity_data.reset();
@@ -5519,7 +5521,19 @@ void __cdecl VEH_UpdateAim(gentity_s *ent)
             stopAngles[0] = decompressedGunPitch;
             stopAngles[1] = decompressedGunYaw;
             stopAngles[2] = 0.0f;
-            stopAngles[0] = AngleNormalize180(decompressedGunPitch - decompressedGunPitch);
+            if ( Com_IsSPLevel() )
+            {
+                // zombies: the turret's limits (SP VEH_UpdateAim, SP 0x0080C4D9..0x0080C63D); the decompiled MP code
+                // below lost them.
+                const view_limits_t &limits = info->turretViewLimits;
+                decompressedGunPitch = I_fclamp(decompressedGunPitch, -limits.vertSpanUp, limits.vertSpanDown);
+                decompressedGunYaw = I_fclamp(decompressedGunYaw, -limits.horizSpanRight, limits.horizSpanLeft);
+                stopAngles[0] = AngleNormalize180(stopAngles[0] - decompressedGunPitch);
+            }
+            else
+            {
+                stopAngles[0] = AngleNormalize180(decompressedGunPitch - decompressedGunPitch);
+            }
             stopAngles[1] = AngleNormalize180(stopAngles[1] - decompressedGunYaw);
             v2 = floor(decompressedGunYaw * 182.04445 + 0.5);
             ent->s.lerp.u.vehicle.gunYaw = (int)v2;
@@ -6292,7 +6306,7 @@ void __cdecl VEH_UpdateDriverWeapons(gentity_s *ent)
                 if ( weapDef )
                     BG_CalcVehicleTurretWeaponPosOffset(player->client->ps.fWeaponPosFrac, weapDef, offsetVec);
             }
-            if ( info->type != 6 )
+            if ( info->type != 6 || Com_IsSPLevel() ) // zombies: SP 0x00811356 does it for helicopters too
             {
                 start[0] = (float)((float)((-(offsetVec[0])) + 300.0) * forward[0]) + start[0];
                 start[1] = (float)((float)((-(offsetVec[0])) + 300.0) * forward[1]) + start[1];
@@ -6307,7 +6321,7 @@ void __cdecl VEH_UpdateDriverWeapons(gentity_s *ent)
             targetOrigin[2] = end[2];
             //v1 = EntHandle::entnum(&ent->r.ownerNum);
             v1 = ent->r.ownerNum.entnum();
-            G_LocationalTrace(&trace, start, end, v1, 0x280E893, 0, 0);
+            G_LocationalTrace(&trace, start, end, v1, Com_IsSPLevel() ? 0x280E091 : 0x280E893, 0, 0); // zombies: SP's mask
             if ( trace.fraction < 1.0 )
                 Vec3Lerp(start, end, trace.fraction, veh->targetOrigin);
             if ( info->driverControlledGunPos >= 0 )
@@ -8484,7 +8498,8 @@ LABEL_28:
                             //    _S3_0 |= 1u;
                             //    minDamageIPS = 5.0 * 17.6;
                             //}
-                            static float minDamageIPS = 5.0 * 17.6;
+                            // zombies: SP 0x005E6382 starts at 2 mph (MP 5)
+                            const float minDamageIPS = (Com_IsSPLevel() ? 2.0f : 5.0f) * 17.6f;
 
                             speed = fabs(veh->speed);
                             if ( minDamageIPS <= speed )
@@ -8534,12 +8549,35 @@ unsigned __int16 __cdecl G_GetVehicleTypeString(int clientNum, int entityNum)
     return string;
 }
 
+bool g_vehicleScriptUse; // zombies: ScrCmd_UseBy is running the use handler (SP gentity +0x33C)
+
 void __cdecl Scr_Vehicle_Use(gentity_s *pEnt, gentity_s *pOther, gentity_s *__formal)
 {
     team_t vehicle_team; // [esp+0h] [ebp-Ch]
     int entryPoint; // [esp+4h] [ebp-8h] BYREF
     int seatIndex; // [esp+8h] [ebp-4h]
 
+    if ( pOther->client && Com_IsSPLevel() )
+    {
+        // zombies: SP's use handler (SP 0x00474B40): a rider gets out (Dead Ops Arcade's scripts end a ride with a second
+        // UseBy), anyone else takes a seat; no team check. A script use (UseBy) takes the first free seat.
+        if ( (pEnt->scr_vehicle->flags & 8) != 0 )
+            return;
+        if ( (pOther->client->ps.eFlags & 0x4000) != 0 )
+        {
+            VEH_UnlinkPlayer(pOther, 0, (char *)"Scr_Vehicle_Use");
+            return;
+        }
+        entryPoint = -1;
+        seatIndex = G_GetVehicleSeatToEnter(pEnt, pOther, g_vehicleScriptUse, &entryPoint);
+        if ( seatIndex != -1 )
+        {
+            VEH_LinkPlayer(pEnt, pOther, seatIndex, 0);
+            if ( !seatIndex )
+                Scr_Notify(pOther, scr_const.vehicle_driver, 0);
+        }
+        return;
+    }
     if ( pOther->client )
     {
         if ( (pEnt->scr_vehicle->flags & 8) == 0 && (pOther->client->ps.eFlags & 0x4000) == 0 )

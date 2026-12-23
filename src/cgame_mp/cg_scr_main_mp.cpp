@@ -1589,7 +1589,8 @@ void __cdecl CScr_GetTagOrigin(scr_entref_t entref)
     v1.intValue = Scr_GetConstLowercaseString(0, SCRIPTINSTANCE_CLIENT);
     name = SL_ConvertToString(v1.stringValue, SCRIPTINSTANCE_CLIENT);
     tagName = SL_FindLowercaseString(name, SCRIPTINSTANCE_SERVER);
-    CScr_UpdateTagInternal(pSelf, tagName, &cg_cachedTagMat);
+    if ( !CScr_UpdateTagInternal(pSelf, tagName, &cg_cachedTagMat) )
+        return;
     Scr_AddVector(cg_cachedTagMat.tagMat[3], SCRIPTINSTANCE_CLIENT);
 }
 
@@ -1613,11 +1614,18 @@ int __cdecl CScr_UpdateTagInternal(centity_s *ent, unsigned int tagName, cached_
         obj = Com_GetClientDObj(ent->nextState.number, ent->pose.localClientNum);
         if ( !obj )
         {
+            if ( zombiemode && zombiemode->current.enabled )
+                return 0; // zombies: SP's callers (SP 0x0054FD80 / 0x005F8060) then return undefined, no error
             Scr_ObjectError("entity has no model defined", SCRIPTINSTANCE_SERVER);
             return 0;
         }
         if ( !CG_DObjGetWorldTagMatrix(&ent->pose, obj, tagName, cachedTag->tagMat, cachedTag->tagMat[3]) )
         {
+            if ( zombiemode && zombiemode->current.enabled )
+            {
+                cachedTag->entnum = -1; // the matrix may be half written
+                return 0;
+            }
             name = DObjGetModel(obj, 0)->name;
             v4 = SL_ConvertToString(tagName, SCRIPTINSTANCE_CLIENT);
             error = va("tag '%s' does not exist in model '%s' (or any attached submodels)", v4, name);
@@ -1671,7 +1679,8 @@ void __cdecl CScr_GetTagAngles(scr_entref_t entref)
     v1.intValue = Scr_GetConstLowercaseString(0, SCRIPTINSTANCE_CLIENT);
     name = SL_ConvertToString(v1.stringValue, SCRIPTINSTANCE_CLIENT);
     tagName = SL_FindLowercaseString(name, SCRIPTINSTANCE_SERVER);
-    CScr_UpdateTagInternal(pSelf, tagName, &cg_cachedTagMat);
+    if ( !CScr_UpdateTagInternal(pSelf, tagName, &cg_cachedTagMat) )
+        return;
     AxisToAngles(cg_cachedTagMat.tagMat, angles);
     Scr_AddVector(angles, SCRIPTINSTANCE_CLIENT);
 }

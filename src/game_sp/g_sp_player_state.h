@@ -16,7 +16,11 @@ enum SPPlayerPermission
 struct SPPlayerBuiltinState
 {
     unsigned int disabledActions;
-    bool healthShield;
+    bool healthShield; // SP gclient +0x1cd5: set at spawn, enablehealthshield
+    bool healthShieldUsed; // SP gclient +0x1cd4: since the last hit at full health
+    int healthShieldEnd; // SP gclient +0x1cd0: level.time
+    int touchFirstTime; // SP gclient +0x1cb8: G_SP_PlayerTouch
+    int touchLastTime; // SP gclient +0x1cbc
     unsigned int perks; // SP playerState +0x4fc, two bits per perk.
     bool lowReady; // zombies: setlowready (SP ps.pm_flags 0x200000, SP 0x007da1e0)
     bool weaponChangeRaising; // SP gclient +0x1d0e: a raise was seen, weapon_change_complete pending.
@@ -29,6 +33,9 @@ void G_SP_ResetMissionFailed();
 struct gentity_s;
 enum hitLocation_t : __int32;
 bool G_SP_ShouldEnterLastStand();
+void G_SP_ApplyHealthShield(struct gentity_s *ent, struct gentity_s *attacker, int oldHealth, int mod);
+void G_SP_PlayerSpawned(unsigned int clientNum);
+void __cdecl G_SP_PlayerTouch(struct gentity_s *self, struct gentity_s *other, int);
 void G_SP_PlayerEnterLastStand(struct gentity_s *ent, struct gentity_s *inflictor, struct gentity_s *attacker, int damage,
     unsigned int meansOfDeath, unsigned int weapon, float *dir, hitLocation_t hitLoc, int timeOffset);
 bool G_SP_GrenadeSuicideDisabled();

@@ -19,6 +19,7 @@
 #include <game_sp/g_sp_savegame.h>
 #include <game_sp/g_sp_loadgame.h>
 #include <game_sp/g_sp_levelstart.h>
+#include <gfx_d3d/r_cinematic.h>
 #include <cgame/cg_event.h>
 #include <game_sp/g_scr_sp_entity.h>
 #include <game_sp/g_sp_level_exit.h>
@@ -3317,6 +3318,21 @@ void    G_RunFrame(int levelTime)
                 SV_DObjInitServerTime(ent, (float)level.frametime * 0.001);
             i = G_EntNext(i);
             ent = &g_entities[i];
+        }
+    }
+
+    if ( G_SP_IsSPLevel() && g_scr_data.levelnotify )
+    {
+        // zombies: SP G_RunFrame (SP 0x0045A806): level notify("cine_notify", 1) at a cinematic's first frame and 0 at its
+        // last; maps/_utility's play_movie waits for them.
+        for ( int first = 1; first >= 0; --first )
+        {
+            if ( !(first ? R_Cinematic_TakeFirstFrameNotify() : R_Cinematic_TakeLastFrameNotify()) )
+                continue;
+            Scr_AddInt(first, SCRIPTINSTANCE_SERVER);
+            Scr_AddString("cine_notify", SCRIPTINSTANCE_SERVER);
+            const unsigned __int16 thread = Scr_ExecThread(SCRIPTINSTANCE_SERVER, g_scr_data.levelnotify, 2u);
+            Scr_FreeThread(thread, SCRIPTINSTANCE_SERVER);
         }
     }
 

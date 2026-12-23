@@ -1157,8 +1157,13 @@ void __cdecl G_CalcMuzzlePoints(const gentity_s *ent, weaponParms *wp, int shotC
         viewang[0] = *viewangles;
         viewang[1] = viewangles[1];
         viewang[2] = viewangles[2];
-        viewang[0] = ent->client->fGunPitch;
-        viewang[1] = ent->client->fGunYaw;
+        // zombies: SP 0x00670BC0: in a vehicle and under the top-down camera shots follow the view, not the swaying gun
+        if ( !(zombiemode && zombiemode->current.enabled)
+            || ((ent->client->ps.eFlags & 0x4000) == 0 && !player_topDownCamMode->current.integer) )
+        {
+            viewang[0] = ent->client->fGunPitch;
+            viewang[1] = ent->client->fGunYaw;
+        }
         if ( wp->weapDef->fireType == WEAPON_FIRETYPE_STACKED && ent->client->ps.stackFireCount > 1 )
         {
             spreadAngle = wp->weapDef->stackFireSpread;

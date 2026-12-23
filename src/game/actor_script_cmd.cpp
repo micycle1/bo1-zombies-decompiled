@@ -1,4 +1,5 @@
 #include "actor_script_cmd.h"
+#include <game_sp/g_sp_player_state.h>
 #include <game_sp/g_sp_levelstart.h>
 #include <game_mp/g_main_mp.h>
 #include <clientscript/cscr_vm.h>
@@ -298,7 +299,7 @@ entityHandler_t entityHandlers[31] =
     NULL,
     NULL,
     NULL,
-    NULL,
+    G_SP_PlayerTouch,
     NULL,
     NULL,
     NULL,
@@ -308,7 +309,7 @@ entityHandler_t entityHandlers[31] =
     0,
     0
   },
-  { NULL, NULL, NULL, NULL, NULL, NULL, NULL, player_die, NULL, NULL, 0, 0 },
+  { NULL, NULL, NULL, G_SP_PlayerTouch, NULL, NULL, NULL, player_die, NULL, NULL, 0, 0 },
   {
     NULL,
     NULL,

@@ -1,4 +1,6 @@
 #pragma once
+#include <universal/q_shared.h>
+#include "cg_local_mp.h"
 
 enum eFoot : __int32
 {
@@ -164,6 +166,7 @@ bool __cdecl IsWeaponRetrieveable(
                 const WeaponDef *weapDef,
                 unsigned int weapIndex);
 void __cdecl CG_Vehicle(int localClientNum, centity_s *cent);
+extern bool cg_clientFlagNewEnt[MAX_LOCAL_CLIENTS][MAX_CL_ENTNUM];
 void __cdecl CG_ClientFlagCallback(int localClientNum, centity_s *cent);
 void __cdecl CG_AddPacketFxEntity(int localClientNum, int entnum);
 void __cdecl CG_ProcessFxEntity(int localClientNum, centity_s *cent);

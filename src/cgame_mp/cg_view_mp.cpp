@@ -1,5 +1,6 @@
 #include <cgame_mp/cg_anim_commands.h>
 #include "cg_view_mp.h"
+#include <xanim/dobj_utils.h>
 #include <sound/snd_bo1_trace.h>
 #include <cgame/cg_sp_feeltrace.h>
 #include <cgame/cg_sp_nettrace.h>
@@ -2152,6 +2153,14 @@ static void CG_SP_LastStandSway(cg_s *cgameGlob, CgSPClientExt *ext)
     }
 }
 
+// zombies: SP 0x00572d40: the driver of a vehicle is where the vehicle is
+static const float *CG_TopDownPlayerOrigin(int localClientNum, const centity_s *cent)
+{
+    if ((cent->nextState.lerp.eFlags & 0x4000) != 0 && !cent->nextState.lerp.u.player.vehicleSeat)
+        return CG_GetEntity(localClientNum, cent->nextState.otherEntityNum)->pose.origin;
+    return cent->pose.origin;
+}
+
 // zombies: SP CG_CalcTopDownCamera (SP 0x00413b50), the top-down camera of Dead Ops Arcade (zombietron), called
 // from SP CG_CalcViewValues (SP 0x00794335) in place of the first-person offset. player_topDownCamMode:
 //  1, 2: follow the player at origin + player_topDownCamOffset (mode 1 keeps the player's yaw);
@@ -2159,8 +2168,6 @@ static void CG_SP_LastStandSway(cg_s *cgameGlob, CgSPClientExt *ext)
 //     camera backs off along its view axis by the offset and by the players' spread (zoom), and eases towards
 //     the result unless a camera tween is running;
 //  4: fixed at player_topDownCamCenterPos + player_topDownCamOffset.
-// SP reads the player position through SP 0x00572d40, which takes the vehicle's origin for a player riding one;
-// the port reads the player centity's pose origin, which a linked player shares.
 static void CG_CalcTopDownCamera(int localClientNum)
 {
     cg_s *cgameGlob = CG_GetLocalClientGlobals(localClientNum);
@@ -2195,7 +2202,7 @@ static void CG_CalcTopDownCamera(int localClientNum)
         const centity_s *cent = CG_GetEntity(localClientNum, entnum);
         if (cent->nextValid)
         {
-            AddPointToBounds(cent->pose.origin, mins, maxs);
+            AddPointToBounds(CG_TopDownPlayerOrigin(localClientNum, cent), mins, maxs);
             ++playerCount;
         }
     }
@@ -3062,6 +3069,7 @@ void __cdecl CG_OffsetFirstPersonView(cg_s *cgameGlob)
     viewState_t vs; // [esp+48h] [ebp-24h] BYREF
 
     if ( cgameGlob->nextSnap->ps.pm_type >= 9
+        && !(zombiemode && zombiemode->current.enabled) // zombies: SP views a death in first person
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\cgame_mp\\cg_view_mp.cpp",
                     1091,
@@ -3992,6 +4000,12 @@ bool __cdecl CG_ShouldRenderThirdPerson(CameraMode camMode)
             return 0;
         case CAM_MISSILE:
             return 0;
+        case CAM_TOP_DOWN:
+            // zombies: SP CG_CalcViewValues (SP 0x007942FD..0x00794386) picks one camera; the third-person offset never
+            // moves the top-down one. The model is still drawn (CG_UpdateThirdPerson).
+            if ( zombiemode && zombiemode->current.enabled )
+                return 0;
+            break;
     }
     return camMode != CAM_RADIANT;
 }
@@ -4002,7 +4016,8 @@ void __cdecl CG_UpdateThirdPerson(int localClientNum, bool forExtraCam)
     cg_s *cgameGlob; // [esp+10h] [ebp-4h]
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
-    cgameGlob->renderingThirdPerson = (thirdPersonType)(cg_thirdPerson->current.integer || cgameGlob->nextSnap->ps.pm_type >= 9);
+    cgameGlob->renderingThirdPerson = (thirdPersonType)(cg_thirdPerson->current.integer
+        || (cgameGlob->nextSnap->ps.pm_type >= 9 && !(zombiemode && zombiemode->current.enabled))); // zombies: no death test in SP 0x00792E50
     if ( cgameGlob->nextSnap->ps.pm_type == 4 && (cgameGlob->nextSnap->ps.otherFlags & 2) == 0 )
         cgameGlob->renderingThirdPerson = TP_OFF;
     if ( (cgameGlob->nextSnap->ps.eFlags & 0x10000) != 0 )
@@ -4030,6 +4045,12 @@ void __cdecl CG_UpdateThirdPerson(int localClientNum, bool forExtraCam)
         cgameGlob->renderingThirdPerson = TP_FOR_MODEL;
     if ( forExtraCam )
         cgameGlob->renderingThirdPerson = TP_FOR_MODEL;
+    // zombies: SP CG_UpdateThirdPerson (SP 0x00792EED): the top-down camera draws the player, unless he is in a vehicle.
+    if ( zombiemode && zombiemode->current.enabled && cgameGlob->cameraData.lastCamMode == CAM_TOP_DOWN
+        && (cgameGlob->predictedPlayerState.eFlags & 0x4000) == 0 )
+    {
+        cgameGlob->renderingThirdPerson = TP_FOR_MODEL;
+    }
     if ( !r_enablePlayerShadow->current.enabled
         || cgameGlob->renderingThirdPerson
         || (cgameGlob->nextSnap->ps.eFlags & 0x4000) != 0 )
@@ -4626,6 +4647,13 @@ int CG_DrawActiveFrame(
                 XAnimClientNotifyList veryLargeNameOfNotifyListToMinimizeContact; // [esp+280h] [ebp-6A8h] BYREF
 
                 //XAnimClientNotifyList::XAnimClientNotifyList(&veryLargeNameOfNotifyListToMinimizeContact);
+                if ( zombiemode && zombiemode->current.enabled )
+                {
+                    // zombies: SP 0x00410C0C: the skeleton is posed again after this frame's anim update
+                    DObjLock(obj);
+                    DObjClearSkel(obj);
+                    DObjUnlock(obj);
+                }
                 DObjSetClientNotifies(&veryLargeNameOfNotifyListToMinimizeContact);
                 CG_DObjUpdateInfo(cgameGlob, obj, 2);
                 if ((cgameGlob->nextSnap->ps.otherFlags & 2) != 0)
@@ -4648,6 +4676,14 @@ int CG_DrawActiveFrame(
                 }
             }
             CG_ProcessEntity(localClientNum, &cgameGlob->predictedPlayerEntity);
+            if ( zombiemode && zombiemode->current.enabled )
+            {
+                // zombies: SP 0x00410CA4: the player's own cg_entities pose follows the predicted entity (bolted effects,
+                // entities linked to the player and his sounds read it). SP also links it here (solid 0x68010F).
+                centity_s *self = CG_GetEntity(localClientNum, cgameGlob->predictedPlayerState.clientNum);
+                Vec3Copy(cgameGlob->predictedPlayerEntity.pose.origin, self->pose.origin);
+                Vec3Copy(cgameGlob->predictedPlayerEntity.pose.angles, self->pose.angles);
+            }
         }
         if (delayedEnt != 1023)
         {
@@ -4729,12 +4765,28 @@ int CG_DrawActiveFrame(
         }
         FX_SetNextUpdateCamera(localClientNum, &fxcam);
         R_UpdateSpotLightEffect(&fxUpdateCmd);
+        float listenerOrigin[3];
+        float listenerAxis[3][3];
+        Vec3Copy(cgameGlob->refdef.vieworg, listenerOrigin);
+        if ( zombietron && zombietron->current.enabled )
+        {
+            // zombies: SP 0x004E9D20: Dead Ops Arcade hears from the player's height under the camera, and the camera's
+            // up is the listener's forward (it looks almost straight down).
+            listenerOrigin[2] = cgameGlob->nextSnap->ps.origin[2];
+            Vec3Copy(cgameGlob->refdef.viewaxis[2], listenerAxis[0]);
+            Vec3Copy(cgameGlob->refdef.viewaxis[1], listenerAxis[1]);
+            Vec3Copy(cgameGlob->refdef.viewaxis[0], listenerAxis[2]);
+        }
+        else
+        {
+            AxisCopy(cgameGlob->refdef.viewaxis, listenerAxis);
+        }
         SND_SetListener(
             localClientNum,
             cgameGlob->nextSnap->ps.clientNum,
             cgameGlob->bgs.clientinfo[cgameGlob->clientNum].team,
-            cgameGlob->refdef.vieworg,
-            cgameGlob->refdef.viewaxis);
+            listenerOrigin,
+            listenerAxis);
         if (zombiemode && zombiemode->current.enabled)
         {
             // zombies: SP 0x004E9D20 (called from the SP draw-active-frame at 0x005C3B0A) follows SND_SetListener with

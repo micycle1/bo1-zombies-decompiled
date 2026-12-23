@@ -3343,14 +3343,14 @@ void collide_vehicle_wheels(PhysObjUserData *userData)
     float v12; // [esp+54h] [ebp-550h]
     float v13; // [esp+58h] [ebp-54Ch]
     phys_vec3 v14; // [esp+5Ch] [ebp-548h] BYREF
-    phys_vec3 *v15; // [esp+84h] [ebp-520h]
+    const phys_vec3 *v15; // [esp+84h] [ebp-520h]
     phys_vec3 v16; // [esp+88h] [ebp-51Ch] BYREF
     phys_vec3 *p_m_ground_vel; // [esp+9Ch] [ebp-508h]
     phys_vec3 *p_m_t_vel; // [esp+A0h] [ebp-504h]
     environment_rigid_body *TraceResultsRigidBody; // [esp+A4h] [ebp-500h]
     phys_vec3 v20; // [esp+A8h] [ebp-4FCh] BYREF
     phys_vec3 v21; // [esp+B8h] [ebp-4ECh] BYREF
-    int v22; // [esp+CCh] [ebp-4D8h] BYREF
+    float hitPos[3]; // [esp+CCh] [ebp-4D8h] BYREF
     int m_entnum; // [esp+D8h] [ebp-4CCh]
     col_context_t v24; // [esp+DCh] [ebp-4C8h] BYREF
     float zero[3]; // [esp+13Ch] [ebp-468h] BYREF
@@ -3421,8 +3421,9 @@ void collide_vehicle_wheels(PhysObjUserData *userData)
                 else
                 {
                     ++v35;
-                    Vec3Lerp(p0, p1, traceResults.fraction, (float *)&v22);
-                    Phys_Vec3ToNitrousVec((float *)&v22, &v21);
+                    // The decompiled code wrote both vectors of this block past the end of an int and of v14, over its neighbours.
+                    Vec3Lerp(p0, p1, traceResults.fraction, hitPos);
+                    Phys_Vec3ToNitrousVec(hitPos, &v21);
                     Phys_Vec3ToNitrousVec(traceResults.normal.vec.v, &v20);
                     TraceResultsRigidBody = (environment_rigid_body*)GetTraceResultsRigidBody(&traceResults);
                     p_m_t_vel = &TraceResultsRigidBody->m_t_vel;
@@ -3434,30 +3435,29 @@ void collide_vehicle_wheels(PhysObjUserData *userData)
                     v21.x = v15->x;
                     v21.y = v15->y;
                     v21.z = v15->z;
-                    LODWORD(v14.z) = (DWORD)phys_inv_multiply((phys_vec3 *)&v14.w, &TraceResultsRigidBody->m_mat, &v20);
-                    v20.x = *(float *)LODWORD(v14.z);
-                    v20.y = *(float *)(LODWORD(v14.z) + 4);
-                    v20.z = *(float *)(LODWORD(v14.z) + 8);
+                    v15 = phys_inv_multiply(&v14, &TraceResultsRigidBody->m_mat, &v20);
+                    v20.x = v15->x;
+                    v20.y = v15->y;
+                    v20.z = v15->z;
                     //rigid_body_constraint_wheel::set_collision(v33, TraceResultsRigidBody, &v21, &v20);
                     v33->set_collision(TraceResultsRigidBody, &v21, &v20);
-                    LODWORD(v14.y) = (traceResults.sflags & 0x3F00000) >> 20;
-                    vehicle->m_wheel_surf_types[j] = LODWORD(v14.y);
-                    v14.x = Com_SurfaceFrictionScale(SLODWORD(v14.y));
+                    vehicle->m_wheel_surf_types[j] = (traceResults.sflags & 0x3F00000) >> 20;
+                    const float frictionScale = Com_SurfaceFrictionScale(vehicle->m_wheel_surf_types[j]);
                     v13 = 0.0f;
                     v12 = 0.0f;
                     if (j == 3 || j == 2)
                     {
                         m_current_rear_fwd_fric_scale = vehicle->m_current_rear_fwd_fric_scale;
-                        v13 = v14.x * m_current_rear_fwd_fric_scale;
+                        v13 = frictionScale * m_current_rear_fwd_fric_scale;
                         m_current_rear_side_fric_scale = vehicle->m_current_rear_side_fric_scale;
-                        v12 = v14.x * m_current_rear_side_fric_scale;
+                        v12 = frictionScale * m_current_rear_side_fric_scale;
                     }
                     else
                     {
                         m_current_front_fwd_fric_scale = vehicle->m_current_front_fwd_fric_scale;
-                        v13 = v14.x * m_current_front_fwd_fric_scale;
+                        v13 = frictionScale * m_current_front_fwd_fric_scale;
                         m_current_front_side_fric_scale = vehicle->m_current_front_side_fric_scale;
-                        v12 = v14.x * m_current_front_side_fric_scale;
+                        v12 = frictionScale * m_current_front_side_fric_scale;
                     }
                     if ((vehicle->m_flags & 0x80) == 0)
                     {

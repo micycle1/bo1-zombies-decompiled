@@ -1,4 +1,5 @@
 #include "g_vehicle_path.h"
+#include <qcommon/common.h>
 #include <clientscript/cscr_stringlist.h>
 #include <cfloat>
 #include <cstring>
@@ -2027,9 +2028,11 @@ void __cdecl G_SpawnHeliHeightLock(SpawnVar *spawnVar)
     const char *targetnameString; // [esp+1Ch] [ebp-8h] BYREF
     int modelIndex; // [esp+20h] [ebp-4h]
 
-    if (num_heli_height_lock_patches <= 0)
+    // zombies: SP G_SpawnHeliHeightLock (SP 0x00548D60) keeps every patch of the map up to 32; MP kept only the first
+    if (num_heli_height_lock_patches <= 0 || Com_IsSPLevel())
     {
         if (num_heli_height_lock_patches >= 32
+            && !Com_IsSPLevel()
             && !Assert_MyHandler(
                 "C:\\projects_pc\\cod\\codsrc\\src\\universal\\g_vehicle_path.cpp",
                 2832,
@@ -2066,6 +2069,15 @@ void __cdecl G_SpawnHeliHeightLock(SpawnVar *spawnVar)
                 __debugbreak();
             }
             brushmodel = (unsigned __int16)modelIndex;
+            if (Com_IsSPLevel())
+            {
+                // The client's entity pass runs over the same list in this process.
+                for (int i = 0; i < num_heli_height_lock_patches; ++i)
+                {
+                    if (heli_height_lock_patches[i].brushmodel == brushmodel)
+                        return;
+                }
+            }
             memset(origin, 0, sizeof(origin));
             sscanf(originString, "%f %f %f", origin, &origin[1], &origin[2]);
             heli_height_lock_patches[num_heli_height_lock_patches].brushmodel = brushmodel;

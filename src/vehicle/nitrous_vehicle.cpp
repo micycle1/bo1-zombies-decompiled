@@ -1,3 +1,4 @@
+#include <qcommon/common.h>
 #include "nitrous_vehicle.h"
 #include <xanim/dobj.h>
 #include <bgame/bg_public.h>
@@ -1453,6 +1454,9 @@ LABEL_19:
         NitrousVehicle::set_boosting(1);
         return;
     }
+    // zombies: Dead Ops Arcade's tank has boostInterval 0 with a duration of 2: no boost. SP has no such warning.
+    if ( Com_IsSPLevel() && this->m_vehicle_info->boostInterval == 0.0f )
+        goto LABEL_37;
     if ( this->m_vehicle_info->boostInterval > this->m_vehicle_info->boostDuration )
     {
         if ( wasBoosting && this->m_boost_time_pool > 0.0 )

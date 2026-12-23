@@ -4133,7 +4133,9 @@ void __cdecl PlayerCmd_finishPlayerDamage(scr_entref_t entref)
                 }
                 else
                 {
+                    const int oldHealth = pSelf->health;
                     pSelf->health -= damage;
+                    G_SP_ApplyHealthShield(pSelf, attacker, oldHealth, mod);
                     if ( pSelf->health <= 0 && G_SP_ShouldEnterLastStand() )
                         G_SP_PlayerEnterLastStand(pSelf, inflictor, attacker, damage, mod, iWeapon, localdir, hitLoc, psTimeOffset);
                 }
@@ -5748,6 +5750,10 @@ void __cdecl PlayerCmd_SetClientDvars(scr_entref_t entref)
             Scr_Error(v2, 0);
             return;
         }
+        // zombies: SP has no ik_enable dvar, so Dead Ops Arcade's "ik_enable", 0 does nothing there. Here it would turn the
+        // engine's IK off, also for the maps after it.
+        if ( Com_IsSPLevel() && !I_stricmp(dvarName, "ik_enable") )
+            continue;
         I_strncpyz(tempString, value, 1024);
         for ( c = (unsigned __int8 *)tempString; *c; ++c )
         {

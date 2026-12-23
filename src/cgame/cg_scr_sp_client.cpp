@@ -80,9 +80,9 @@ static void __cdecl CScr_MapShaderConstant(scr_entref_t entref)
             return;
         if (cgameGlob->nextSnap->ps.clientNum != entref.entnum)
             return;
-        if (!R_MapShaderConstantSet(&cgameGlob->viewModelPose.constantSet, index, name))
+        if (!R_MapShaderConstantSet(&cgameGlob->predictedPlayerEntity.pose.constantSet, index, name))
             return;
-        R_SetShaderConstantSetValue(&cgameGlob->viewModelPose.constantSet, index, value);
+        R_SetShaderConstantSetValue(&cgameGlob->predictedPlayerEntity.pose.constantSet, index, value);
         return;
     }
     Scr_AddBool(false, SCRIPTINSTANCE_CLIENT);
@@ -802,7 +802,8 @@ static void __cdecl CScr_LinkToCamera(scr_entref_t entref)
 
 // zombies: setshaderconstant (SP 0x00896380): writes one float4 of the entity's shader constant set
 // (only a slot mapshaderconstant mapped; R_SetShaderConstantSetValue is SP's SetShaderConstant
-// 0x006c9430) and, when the entity is the local player, of the view model's. Returns nothing.
+// 0x006c9430) and, when the entity is the local player, of predictedPlayerEntity's (SP cg+0x8be68), which
+// both his body and his view weapon are drawn with. Returns nothing.
 // SP also calls CG_GetClientNumForLocalClient(entref.client) first and drops the result.
 static void __cdecl CScr_SetShaderConstant(scr_entref_t entref)
 {
@@ -823,7 +824,7 @@ static void __cdecl CScr_SetShaderConstant(scr_entref_t entref)
         return;
     R_SetShaderConstantSetValue(&cent->pose.constantSet, index, value);
     if (cgameGlob->nextSnap && cgameGlob->nextSnap->ps.clientNum == entref.entnum)
-        R_SetShaderConstantSetValue(&cgameGlob->viewModelPose.constantSet, index, value);
+        R_SetShaderConstantSetValue(&cgameGlob->predictedPlayerEntity.pose.constantSet, index, value);
 }
 
 // zombies: SP's seconds -> milliseconds for vision set durations: the product is stored as a float,

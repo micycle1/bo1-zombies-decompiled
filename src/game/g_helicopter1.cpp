@@ -225,7 +225,7 @@ void __cdecl Helicopter_RegisterDvars()
                                                         "Set the rotational deceleration or dampening for the helicopter.");
     vehHelicopterTiltFromFwdAndYaw = _Dvar_RegisterFloat(
                                                                          "vehHelicopterTiltFromFwdAndYaw",
-                                                                         0.0,
+                                                                         Dvar_GetBool("bo1_zombies") ? 20.0 : 0.0, // zombies: SP 0x00409F0F
                                                                          0.0,
                                                                          3.4028235e38,
                                                                          0x4000u,

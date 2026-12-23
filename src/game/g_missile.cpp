@@ -1715,6 +1715,12 @@ void    MissileImpact(gentity_s *ent, trace_t *trace, float *dir, float *endpos)
                 trace->partName,
                 0);
             impactDamageDealt = 1;
+            // zombies: SP MissileImpact (SP 0x007E8239): Dead Ops Arcade's rockets go through zombies and players
+            if (zombietron && zombietron->current.enabled && weapDef->weapClass == WEAPCLASS_ROCKETLAUNCHER
+                && (other->s.eType == ET_ACTOR || other->s.eType == ET_PLAYER))
+            {
+                return;
+            }
         }
         if (weapDef->guidedMissileType == MISSILE_GUIDANCE_TVGUIDED)
             G_UnlinkPlayerToRocket(ent);

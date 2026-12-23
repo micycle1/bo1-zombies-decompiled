@@ -627,6 +627,7 @@ void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, const float 
         client->ps.stats[0] = client->sess.maxHealth;
         ent->health = client->sess.maxHealth;
         ent->maxHealth = client->sess.maxHealth;
+        G_SP_PlayerSpawned(index);
     }
     client->ps.stats[2] = client->sess.maxHealth;
     client->ps.eFlags = iFlags;

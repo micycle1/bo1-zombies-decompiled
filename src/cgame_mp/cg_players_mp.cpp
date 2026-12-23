@@ -448,6 +448,10 @@ void __cdecl CG_HighlightPlayer(int localClientNum, centity_s *cent, ShaderConst
     float normalHeroLightingR[4]; // [esp+F0h] [ebp-20h] BYREF
     float normalHeroLightingB[4]; // [esp+100h] [ebp-10h] BYREF
 
+    // zombies: SP CG_Player / CG_Actor (SP 0x0067f4f0 / 0x00581260) draw with the entity's constant set as the client
+    // scripts mapped it (mapshaderconstant); MP's hero lighting below would unmap slots 0-2 every frame.
+    if ( zombiemode && zombiemode->current.enabled && !isExtraCam && !CG_IsInfrared(localClientNum) )
+        return;
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     normalHeroLightingR[0] = 1.0f;
     memset(&normalHeroLightingR[1], 0, 12);
@@ -644,7 +648,9 @@ void __cdecl CG_Player(int localClientNum, centity_s *cent)
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     if ( (cent->nextState.lerp.eFlags & 0x20) == 0 )
     {
-        if ( (p_nextState->lerp.eFlags & 0x40000) != 0 )
+        // zombies: MP leaves a dead player to his corpse clone. SP has none: the player entity is the body, and only his
+        // weapon is dropped (SP 0x0067FA21, below).
+        if ( (p_nextState->lerp.eFlags & 0x40000) != 0 && !(zombiemode && zombiemode->current.enabled) )
         {
             if ( (p_nextState->lerp.eFlags & 0x4000) != 0 )
                 CG_UpdateMinigunSpin(localClientNum, cgameGlob, cent);
@@ -873,6 +879,9 @@ void __cdecl CG_Player(int localClientNum, centity_s *cent)
                             CG_HighlightPlayer(localClientNum, cent, &extraCamConstSet, 1);
                             extraCamConstSetPtr = &extraCamConstSet;
                         }
+                        // zombies: SP 0x0067F9BB: Dead Ops Arcade does not draw a player riding the tank / helicopter
+                        if ( (p_nextState->lerp.eFlags & 0x4000) != 0 && zombietron && zombietron->current.enabled )
+                            return;
                         R_AddDObjToScene(
                             obj,
                             &cent->pose,

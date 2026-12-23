@@ -201,8 +201,7 @@ static void GScrSP_Objective_Set3D()
 
 // zombies: SetScale( scale ) (SP 0x007f4bc0), script movers only. Stores scale * 6553.5 + 0.5 (scale 0..10
 // in 16 bits) in s.lerp.u.scriptMover.scale (SP es+0x6e, netfield "lerp.u.scriptMover.scale", 16 bits).
-// NOT PORTED: KB's entity netfields do not send that field and its cgame draws no model scale, so DOA's
-// pickups draw at their normal size.
+// Sent in the zombie-mode script mover table (MSG_GetStateFieldListForEntityType), drawn by CG_ScriptMover.
 static void GScrSP_SetScale(scr_entref_t entref)
 {
     gentity_s *ent = nullptr;

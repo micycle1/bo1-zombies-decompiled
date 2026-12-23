@@ -360,7 +360,7 @@ static void G_f_getdifficulty()
     Scr_AddString(names[skill->current.integer], SCRIPTINSTANCE_SERVER);
 }
 
-// zombies: enablehealthshield (SP 0x007d8340). Damage-system consumer still needs a port.
+// zombies: enablehealthshield (SP 0x007d8340). Read by G_SP_ApplyHealthShield.
 static void G_m_enablehealthshield(scr_entref_t entref)
 {
     gentity_s *ent = SP_PlayerEntity(entref);

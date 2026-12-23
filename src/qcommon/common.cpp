@@ -3054,6 +3054,10 @@ void __cdecl Com_LoadLevelFastFiles(char *mapName)
         Dvar_SetBool((dvar_s *)zombiemode, 1);
         Dvar_SetBool((dvar_s *)zombietron, 1);
     }
+    else
+    {
+        Dvar_SetBool((dvar_s *)zombietron, 0); // SP's map command clears it (SP 0x0087C590)
+    }
     if ( I_stristr(mapName, "zombie_cod5_") )
     {
         Dvar_SetBool((dvar_s *)zombiemode, 1);
