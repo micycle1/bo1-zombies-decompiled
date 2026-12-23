@@ -27,7 +27,7 @@ void __cdecl CG_ParseAirsupport(
                 int serverTime,
                 int height);
 void __cdecl CG_ClearGenericFilter(cg_s *gameglob);
-void __cdecl CG_MapRestart(int localClientNum, int savepersist);
+void __cdecl CG_MapRestart(int localClientNum, int savepersist, bool loadgame);
 void __cdecl CG_ClearEntityFxHandles(int localClientNum);
 void __cdecl CG_CheckOpenWaitingScriptMenu(int localClientNum);
 void __cdecl CG_CloseScriptMenu(int localClientNum, bool allowResponse);

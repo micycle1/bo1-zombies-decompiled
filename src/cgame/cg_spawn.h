@@ -21,6 +21,9 @@ void __cdecl CG_Free(int localClientNum, int entNum);
 void __cdecl CG_ClearFakeEntInUse(int localClientNum, fake_centity_s *ent);
 void __cdecl CG_ShutdownFakeEntities(int localClientNum);
 void __cdecl CG_InitFakeEntities(int localClientNum, bool spawnEntsFromMap);
+// zombies: the client-side entities part of the client half of an SP save game (SP 0x00543320 / 0x00456C50).
+void CG_SaveFakeEntities(int localClientNum, struct MemoryFile *memFile);
+void CG_RestoreFakeEntities(int localClientNum, struct MemoryFile *memFile);
 int __cdecl CG_GetModelIndex(const char *name, int localClientNum);
 void __cdecl CScr_FreeFields(const cent_field_t *fields, unsigned __int8 *base);
 void __cdecl CScr_FreeEntityFields(centity_s *cent);

@@ -38,7 +38,8 @@ $P tools/live.ps1 stop                                   # then start again to p
 - An assert in `cscr_stringlist.cpp:142` at quit = leaked script strings; the `LEAKED STRING` lines above it name them.
 - During a map change `sv_mapname` is already the next map while the old level shuts down: don't gate cleanup on
   `Com_IsSPLevel()`.
-- Known gaps: the client half of SP save games (`save game command '5'` / `':'` in the log); the Scene / Level counts of
+- Known gaps: restoring the server half of SP save games, so Restart after game over starts the level fresh (the client half
+  is ported, `cg_sp_savegame.cpp`; `+set bo1_restore_client 1` makes that restart load it); the Scene / Level counts of
   `cg_drawFPS Verbose` read 0; `devmap frontend` from a map errors (use `disconnect`).
 
 ## Adding a setting to the MOD OPTIONS menu page

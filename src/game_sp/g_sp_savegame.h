@@ -44,7 +44,7 @@ struct SPMemorySaveHeader
     int saveType;               // +0x468
     qtime_s time;               // +0x46C (SP 0x0040C120)
     int bodySize;               // +0x490, bytes used in the game state file (SP 0x0049C750)
-    int pad;                    // +0x494, not written
+    int pad;                    // +0x494, bytes used in the client half (SP 0x00447B4A); 0 until a client wrote it
 };
 static_assert(sizeof(SPMemorySaveHeader) == 0x498, "SP save header size");
 
@@ -69,7 +69,7 @@ struct SPSaveGame
     bool unknown104EE;              // +0x104EE, cleared by 0x0040C8F0
     bool unknown104EF;              // +0x104EF, cleared by 0x0040C8F0
     bool suppressPrint;             // +0x104F0: no 'S' server command on commit
-    bool callbackNow;               // +0x104F1: 0x0068BE40 calls the callback at once
+    bool callbackNow;               // +0x104F1: the client half is written; 0x0068BE40 then calls the callback at once
 };
 static_assert(sizeof(MemoryFile) == 0x8024, "SP MemoryFile size");
 static_assert(offsetof(SPSaveGame, state) == 0x10048, "SP SaveGame layout");
@@ -82,6 +82,10 @@ static_assert(sizeof(SPSaveGame) == 0x104F4, "SP SaveGame size");
 const SPMemorySaveHeader *SP_GetCommittedMemorySave();
 // SP 0x005411A0: 0 = the write buffer [0x01D04BA4], 1 = the committed buffer [0x01D04BA0].
 SPSaveGame *SP_GetSaveBuffer(int which);
+// SP 0x004A8500: the buffer with the newer save. A client on the server's machine adds its half there.
+SPSaveGame *SP_GetNewestSave();
+// SP 0x0042D920: commit the write buffer of a client whose server is on another machine.
+void SP_CommitClientSave();
 void G_SP_ProcessSaveQueue();
 // G_LoadGame, SP 0x007ECB50: teardown, globals, VM and path nodes; returns false until complete.
 bool G_SP_LoadGame(SPSaveGame *save);

@@ -447,7 +447,7 @@ char *__cdecl MemFile_ReadCString(MemoryFile *memFile)
             return (char *)"";
         if ( !*string )
             break;
-        if ( ++string >= (char *)&g_mem )
+        if ( ++string >= &buffer[sizeof(buffer)] ) // SP 0x00405586; was &g_mem, whatever the linker put there
             Com_Error(ERR_DROP, "Trying to read corrupted file");
     }
     return buffer;

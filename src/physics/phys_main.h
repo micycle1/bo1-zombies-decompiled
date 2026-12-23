@@ -208,6 +208,9 @@ PhysObjUserData * Phys_CreateBodyFromState(
                 const BodyState *state,
                 gjk_geom_list_t *gjk_geom_list,
                 bool do_collision_test);
+// zombies: a physics object in an SP save game (SP 0x0050E9B0 / 0x005B8470).
+void Phys_ObjSave(int id, struct MemoryFile *memFile);
+PhysObjUserData *Phys_ObjLoad(int worldIndex, struct MemoryFile *memFile, gjk_geom_list_t *gjk_geom_list);
 void    phys_full_inverse(phys_mat44 *dest, const phys_mat44 *source);
 void __cdecl destroy_gjk_geom(gjk_geom_list_t *gjk_geom_list);
 PhysObjUserData *__cdecl Phys_ObjCreate(

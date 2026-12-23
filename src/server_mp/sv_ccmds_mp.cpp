@@ -31,7 +31,7 @@ char *__cdecl SV_GetMapBaseName(char *mapname)
     return FS_GetMapBaseName(mapname);
 }
 
-void __cdecl SV_ReconnectClients(int savepersist)
+void __cdecl SV_ReconnectClients(int savepersist, bool loadgame)
 {
     char *v1; // eax
     client_t *client; // [esp+0h] [ebp-Ch]
@@ -43,7 +43,8 @@ void __cdecl SV_ReconnectClients(int savepersist)
         client = &svs.clients[i];
         if ( client->header.state >= CS_CONNECTED )
         {
-            v1 = va("%c", savepersist != 0 ? 110 : 66);
+            // zombies: SP adds 1 when a save was loaded; the client then restores its half (CG_MapRestart).
+            v1 = va(loadgame ? "%c 1" : "%c", savepersist != 0 ? 110 : 66);
             SV_AddServerCommand(client, SV_CMD_RELIABLE, v1);
             denied = ClientConnect(i, client->scriptId);
             if ( denied )
@@ -69,6 +70,7 @@ void __cdecl SV_MapRestart(int fast_restart)
 
     PROF_SCOPED("SV_MapRestart");
 
+    const bool restoreClient = SP_TakeClientRestore();
     Com_SyncThreads();
     track_hunk_ClearToStart();
     if ( com_sv_running->current.enabled )
@@ -118,7 +120,7 @@ void __cdecl SV_MapRestart(int fast_restart)
             // player could not move after a game-over restart (its prediction ran ahead: the client's
             // "Circular event buffer overflow" flood).
             SV_RestartGameProgs(savepersist);
-            SV_ReconnectClients(savepersist);
+            SV_ReconnectClients(savepersist, restoreClient);
             SV_SaveSystemInfo();
         }
     }

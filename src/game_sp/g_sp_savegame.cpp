@@ -116,6 +116,24 @@ SPSaveGame *SP_GetSaveBuffer(int which)
     return nullptr;
 }
 
+SPSaveGame *SP_GetNewestSave()
+{
+    // zombies: SP 0x004A8500.
+    SP_SaveMemory_Init();
+    return s_committedSave->header.saveId > s_writeSave->header.saveId ? s_committedSave : s_writeSave;
+}
+
+void SP_CommitClientSave()
+{
+    // zombies: SP 0x0042D920, the buffer swap of a client that has no server of its own.
+    SP_SaveMemory_Init();
+    SPSaveGame *previous = s_committedSave;
+    s_committedSave = s_writeSave;
+    s_writeSave = previous;
+    s_committedSave->state = SP_SAVE_STATE_COMMITTED;
+    s_writeSave->state = SP_SAVE_STATE_FREE;
+}
+
 const SPMemorySaveHeader *SP_GetCommittedMemorySave()
 {
     // zombies: SP 0x00599F10 reads [0x01D04BA0] + 0x1004C (0x0066C910) with no state check.
@@ -889,8 +907,8 @@ SPSaveGame *G_SP_PrepareLoadGame(int mapChecksum)
         Com_Error(ERR_DROP, "\x15Unable to find save.");
         return nullptr;
     }
-    // SP 0x00692310 initializes both files and sets state 4. The secondary payload is not
-    // written yet (header +0x494 is zero); KB MemFile rejects a zero-size reader.
+    // SP 0x00692310 initializes both files and sets state 4. The client half (cg_sp_savegame.cpp) is missing
+    // (header +0x494 is zero) when no client wrote it; KB MemFile rejects a zero-size reader.
     MemFile_InitForReading(&save->memFile[0], save->header.bodySize, save->memFile[0].buffer, true);
     if (save->header.pad)
         MemFile_InitForReading(&save->memFile[1], save->header.pad, save->memFile[1].buffer, true);

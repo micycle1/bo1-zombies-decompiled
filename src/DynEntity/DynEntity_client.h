@@ -120,6 +120,8 @@ unsigned __int16 __cdecl DynEntCl_CreateEntityModel(
                 PhysPreset *preset);
 unsigned __int16 __cdecl DynEntCl_AddEntityModel();
 void DynEntCl_SP_CleanupSpawnedDynEnts(); // zombies: SP 0x0061c7d0
+void DynEntCl_Save(int localClientNum, struct MemoryFile *memFile);    // zombies: SP 0x00461050
+void DynEntCl_Restore(int localClientNum, struct MemoryFile *memFile); // zombies: SP 0x00490FE0
 void DynEntCl_CleanUpOldModels();
 void __cdecl DynEntCl_PointTrace(const pointtrace_t *clip, trace_t *results);
 void __cdecl DynEntCl_PointTrace_r(

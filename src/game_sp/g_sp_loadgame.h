@@ -35,6 +35,8 @@ bool SP_QuickRestart(bool verbose);
 void SP_ClearLoadGame();
 // TEMPORARY (not SP): true once after SP_TemporaryReloadMap queued its fast_restart.
 bool SP_TakeTemporaryFastRestart();
+// KB diagnostic bo1_restore_client: true once when the queued fast_restart is to restore the client half of the save.
+bool SP_TakeClientRestore();
 void SP_RegisterLoadGameCommands();
 // SP 0x00479C00, run by SV_Frame (SP 0x00618D7A) while the server runs: a staged save is loaded.
 // Nonzero skips the server frame.

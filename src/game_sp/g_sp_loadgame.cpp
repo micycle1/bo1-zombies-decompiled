@@ -98,6 +98,15 @@ bool SP_TakeTemporaryFastRestart()
     return pending;
 }
 
+static bool s_spClientRestore;
+
+bool SP_TakeClientRestore()
+{
+    const bool pending = s_spClientRestore;
+    s_spClientRestore = false;
+    return pending;
+}
+
 static bool SP_TemporaryReloadMap()
 {
     // TEMPORARY (not SP): while the memory payload is incomplete, Restart starts a fresh
@@ -132,6 +141,8 @@ static bool SP_TemporaryReloadMap()
         if (gameskill)
             Dvar_SetInt(const_cast<dvar_s *>(gameskill), savedGameskill);
         s_spTemporaryFastRestart = true;
+        // KB diagnostic (not SP): the client restores its half of the save on top of this fresh server.
+        s_spClientRestore = Dvar_GetBool("bo1_restore_client") && SP_MemorySaveMatches("", g_spSaveMapChecksum);
         Cbuf_AddText(0, "fast_restart\n");
         return true;
     }
@@ -216,6 +227,7 @@ bool G_SP_LoadGameAfterInit(SPSaveGame *save)
     // zombies: SP 0x005A1130 -> 0x00534B40. In SP loading state 2 means a non-null save.
     // The success tail (client reset commands, g_reloading, frame residual) must wait for the VM
     // and entity payloads; do not advertise a completed load for the partial diagnostic.
+    // The client side is ready for it: SV_ReconnectClients(savePersist, true) makes the clients restore theirs.
     if (save)
     {
         G_SP_ClearSaveGameQueue();  // SP 0x004EF140
@@ -418,6 +430,8 @@ void SP_RegisterLoadGameCommands()
     registered = true;
     _Dvar_RegisterBool("bo1_restore_partial", false, 0,
         "Exercise the incomplete SP memory restore, then drop to the temporary popup");
+    _Dvar_RegisterBool("bo1_restore_client", false, 0,
+        "Diagnostic: the game-over fast restart also restores the client half of the save (the server starts fresh)");
     _Dvar_RegisterBool("bo1_restart_full", false, 0,
         "TEMPORARY game-over Restart: 1 = full map reload, 0 = fast restart keeping the zones");
     _Dvar_RegisterInt("bo1_resave_ms", 0, 0, 0x7FFFFFFF, 0,

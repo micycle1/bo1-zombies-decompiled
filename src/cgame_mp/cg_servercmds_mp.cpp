@@ -31,6 +31,7 @@
 #include <cgame/cg_sound.h>
 #include <cgame/cg_main.h>
 #include <cgame/cg_scr_sp_blur.h>
+#include <cgame/cg_sp_savegame.h>
 #include <cgame/cg_sp_client_ext.h>
 #include <client_mp/cl_input_mp.h>
 #include "cg_consolecmds_mp.h"
@@ -518,7 +519,13 @@ void __cdecl CG_ClearGenericFilter(cg_s *gameglob)
     gameglob->genericOverlayEnableADS = 0;
 }
 
-void __cdecl CG_MapRestart(int localClientNum, int savepersist)
+static bool CG_IsLoadGameRestart()
+{
+    // zombies: SP's restart commands carry 1 when the server loaded a save (parsed at SP 0x0047A5FC).
+    return Com_IsSPLevel() && Cmd_Argc() > 1 && atoi(Cmd_Argv(1)) != 0;
+}
+
+void __cdecl CG_MapRestart(int localClientNum, int savepersist, bool loadgame)
 {
     unsigned __int16 v2; // [esp+0h] [ebp-14h]
     int clientIndex; // [esp+4h] [ebp-10h]
@@ -528,6 +535,13 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
 
     cgameGlob = CG_GetLocalClientGlobals(localClientNum);
     cgs = CG_GetLocalClientStaticGlobals(localClientNum);
+    // zombies: a save request of the level that ends here must not overwrite the save now being loaded.
+    CG_SP_ClearSaveCommands(localClientNum);
+    if ( loadgame && !CG_SP_HasClientSave(localClientNum) )
+    {
+        Com_PrintWarning(14, "loadgame: the save has no client half, starting the client fresh\n");
+        loadgame = false;
+    }
     CG_ClearGenericFilter(cgameGlob);
     destroy_client_gjkcc_info(localClientNum);
     if ( cg_showmiss->current.integer )
@@ -611,31 +625,38 @@ void __cdecl CG_MapRestart(int localClientNum, int savepersist)
     cgameGlob->objectiveText[0] = 0;
     CL_SyncTimes(localClientNum);
     if ( CL_LocalClient_IsFirstActive(localClientNum) )
-    {
         R_Cinematic_StopPlayback();
-        Scr_ShutdownSystem(SCRIPTINSTANCE_CLIENT, 1u, 0);
-        Scr_InitSystem(SCRIPTINSTANCE_CLIENT, 1);
-        Scr_SetLoading(1, SCRIPTINSTANCE_CLIENT);
-        Scr_AllocGameVariable(SCRIPTINSTANCE_CLIENT);
-        CScr_LoadStructs();
-        CG_InitFakeEntities(localClientNum, 1);
-        CScr_LoadLevel();
-        Scr_SetLoading(0, SCRIPTINSTANCE_CLIENT);
-        if ( cg_scr_data.maprestart )
-        {
-            v2 = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, cg_scr_data.maprestart, 0);
-            Scr_FreeThread(v2, SCRIPTINSTANCE_CLIENT);
-        }
-    }
-    else
+    // zombies: with a save the client script VM and the client-side entities come from it below (SP 0x00490ADB).
+    if ( !loadgame )
     {
-        CG_InitFakeEntities(localClientNum, 1);
+        if ( CL_LocalClient_IsFirstActive(localClientNum) )
+        {
+            Scr_ShutdownSystem(SCRIPTINSTANCE_CLIENT, 1u, 0);
+            Scr_InitSystem(SCRIPTINSTANCE_CLIENT, 1);
+            Scr_SetLoading(1, SCRIPTINSTANCE_CLIENT);
+            Scr_AllocGameVariable(SCRIPTINSTANCE_CLIENT);
+            CScr_LoadStructs();
+            CG_InitFakeEntities(localClientNum, 1);
+            CScr_LoadLevel();
+            Scr_SetLoading(0, SCRIPTINSTANCE_CLIENT);
+            if ( cg_scr_data.maprestart )
+            {
+                v2 = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, cg_scr_data.maprestart, 0);
+                Scr_FreeThread(v2, SCRIPTINSTANCE_CLIENT);
+            }
+        }
+        else
+        {
+            CG_InitFakeEntities(localClientNum, 1);
+        }
+        Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
+        t = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, cg_scr_data.localclientconnect, 1u);
+        Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
     }
-    Scr_AddInt(localClientNum, SCRIPTINSTANCE_CLIENT);
-    t = Scr_ExecThread(SCRIPTINSTANCE_CLIENT, cg_scr_data.localclientconnect, 1u);
-    Scr_FreeThread(t, SCRIPTINSTANCE_CLIENT);
     CG_InitBolt(localClientNum);
     CreateRopes(localClientNum);
+    if ( loadgame )
+        CG_SP_RestoreClientSave(localClientNum); // SP 0x00490BB5
     cgameGlob->poisoned = 0;
     cgameGlob->swimming = 0;
 }
@@ -931,7 +952,10 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
         case ':': // save game: commit it (SP 0x0078e2a0 sets cg+0xccd3c -> 0x00464530)
             if (!Com_IsSPLevel())
                 goto unknown_command;
-            Com_Printf(14, "save game command '%c': the client half of SP saves is not ported\n", *cmd);
+            if (*cmd == '5')
+                CG_SP_SaveGameCommand(localClientNum);
+            else
+                CG_SP_CommitSaveCommand(localClientNum);
             break;
         case 'F': // visionsetlaststand (SP 0x005b5ce0; 'F' is free in both exes, see x1's report)
         case '}': // hideviewmodel (SP 0x0078e512)
@@ -972,7 +996,7 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
             }
             break;
         case 0x42:
-            CG_MapRestart(localClientNum, 0);
+            CG_MapRestart(localClientNum, 0, CG_IsLoadGameRestart());
             break;
         case 0x43:
             v20 = Cmd_Argv(1);
@@ -1136,7 +1160,7 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
             LocalSoundStop(localClientNum);
             break;
         case 0x6E:
-            CG_MapRestart(localClientNum, 1);
+            CG_MapRestart(localClientNum, 1, CG_IsLoadGameRestart());
             break;
         case 0x73:
             if ( !LocalSound(localClientNum) )

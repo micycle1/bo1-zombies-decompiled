@@ -381,3 +381,7 @@ void __cdecl Scr_DestructibleCallback(gentity_s *self, unsigned __int16 event, c
 void __cdecl CScr_DestructibleCallback(centity_s *self, unsigned __int16 event, int piece, float time, int damage);
 
 extern Destructible *cg_destructibles[1];
+// zombies: the destructibles part of the client half of an SP save game (SP 0x0068F5C0 / 0x004751E0).
+void CG_SaveDestructibles(int localClientNum, struct MemoryFile *memFile);
+void CG_RestoreDestructibles(int localClientNum, struct MemoryFile *memFile);
+Destructible *CG_GetSavedDestructible(int localClientNum, int index); // 1-based, as CG_GetDestructibleIndex

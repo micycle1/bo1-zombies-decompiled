@@ -396,6 +396,8 @@ set(SRC_CGAME
 	"${SRC_DIR}/cgame/cg_sp_feeltrace.h"
 	"${SRC_DIR}/cgame/cg_sp_nettrace.cpp"
 	"${SRC_DIR}/cgame/cg_sp_nettrace.h"
+	"${SRC_DIR}/cgame/cg_sp_savegame.cpp"
+	"${SRC_DIR}/cgame/cg_sp_savegame.h"
 	"${SRC_DIR}/cgame/cg_sp_playtrace.cpp"
 	"${SRC_DIR}/cgame/cg_sp_playtrace.h"
 	"${SRC_DIR}/cgame/cg_sp_hud.cpp"

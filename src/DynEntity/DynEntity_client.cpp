@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <clientscript/cscr_stringlist.h>
 #include <cgame/cg_effects_load_obj.h>
+#include <universal/memfile.h>
 
 const dvar_t *dynEnt_bulletForce;
 const dvar_t *dynEnt_explodeForce;
@@ -1243,13 +1244,24 @@ void __cdecl DynEnt_CalcPhysPreset(const DynEntityDef *dynEntDef)
     Phys_CalcPreset(physPreset, dims, surfaceType);
 }
 
+static void DynEntCl_SetCollisionType(PhysObjUserData *userData)
+{
+    if ( userData->m_bpb->is_bpi() )
+    {
+        userData->m_bpb->get_bpi()->m_my_collision_type_flags |= 4u;
+    }
+    else
+    {
+        for ( broad_phase_info *i = userData->m_bpb->get_bpg()->m_list_bpi_head; i; i = (broad_phase_info *)i->m_list_bpb_next )
+            i->m_my_collision_type_flags |= 4u;
+    }
+}
+
 int __cdecl DynEntCl_CreatePhysObj(
                 const DynEntityDef *dynEntDef,
                 DynEntityClient *dynEntClient,
                 const GfxPlacement *pose)
 {
-    broad_phase_info *i; // [esp+Ch] [ebp-30h]
-    broad_phase_info *bpi; // [esp+14h] [ebp-28h]
     unsigned __int16 absId; // [esp+20h] [ebp-1Ch]
     create_gjk_geom_collision_visitor collision_visitor; // [esp+24h] [ebp-18h] BYREF
     int physId; // [esp+2Ch] [ebp-10h]
@@ -1307,22 +1319,7 @@ int __cdecl DynEntCl_CreatePhysObj(
     if ( physId )
     {
         phys_user_data = (PhysObjUserData *)dynEntClient->physObjId;
-        if ( phys_user_data->m_bpb->is_bpi() )
-        {
-            //bpi = broad_phase_base::get_bpi(phys_user_data->m_bpb);
-            bpi = phys_user_data->m_bpb->get_bpi();
-            bpi->m_my_collision_type_flags |= 4u;
-        }
-        else
-        {
-            //for ( i = broad_phase_base::get_bpg(phys_user_data->m_bpb)->m_list_bpi_head;
-            for ( i = phys_user_data->m_bpb->get_bpg()->m_list_bpi_head;
-                        i;
-                        i = (broad_phase_info *)i->m_list_bpb_next )
-            {
-                i->m_my_collision_type_flags |= 4u;
-            }
-        }
+        DynEntCl_SetCollisionType(phys_user_data);
         DynEnt_SetupConstraints(dynEntDef);
         absId = DynEnt_GetAbsId(dynEntDef);
         CScr_NotifyNum(0, absId, 4u, cscr_const.touch, 0);
@@ -3253,5 +3250,97 @@ void __cdecl MapHitLocationToRagdollBoneName(hitLocation_t hitLoc, unsigned int 
             break;
         default:
             return;
+    }
+}
+
+// zombies: the dynamic entities part of the client half of an SP save game (SP 0x00461050 / 0x00490FE0). Only the map's
+// own entities are saved: the definitions of script-spawned ones (DynEntCl_CreateEntityModel) are not, as in SP.
+void DynEntCl_Save(int localClientNum, MemoryFile *memFile)
+{
+    if ( localClientNum )
+        return;
+    for ( int drawType = DYNENT_DRAW_MODEL; drawType < DYNENT_DRAW_COUNT; ++drawType )
+    {
+        const int count = drawType == DYNENT_DRAW_MODEL ? cm.originalDynEntCount : cm.dynEntCount[drawType];
+        MemFile_WriteInt(memFile, count);
+        for ( int i = 0; i < count; ++i )
+        {
+            DynEntityClient client = cm.dynEntClientList[drawType][i];
+            const int physObjId = client.physObjId;
+            client.physObjId = 0;
+            client.lightingHandle = 0;
+            MemFile_WriteData(memFile, sizeof(client), (unsigned __int8 *)&client);
+            MemFile_WriteData(memFile, sizeof(DynEntityPose), (unsigned __int8 *)&cm.dynEntPoseList[drawType][i]);
+            bool hasBody = physObjId != 0 && physObjId != -1;
+            MemFile_WriteData(memFile, 1, (unsigned __int8 *)&hasBody);
+            if ( hasBody )
+                Phys_ObjSave(physObjId, memFile);
+        }
+    }
+}
+
+void DynEntCl_Restore(int localClientNum, MemoryFile *memFile)
+{
+    if ( localClientNum )
+        return;
+    DynEntCl_Shutdown(localClientNum); // bodies, links, collision worlds, burn / fade lists and script-spawned entities
+    for ( int drawType = DYNENT_DRAW_MODEL; drawType < DYNENT_DRAW_COUNT; ++drawType )
+    {
+        int count;
+        MemFile_ReadData(memFile, 4, (unsigned __int8 *)&count);
+        if ( count != cm.dynEntCount[drawType] )
+            Com_Error(ERR_DROP, "\x15The save file has become corrupted.\n");
+        for ( int i = 0; i < count; ++i )
+        {
+            DynEntityClient *client = &cm.dynEntClientList[drawType][i];
+            MemFile_ReadData(memFile, sizeof(*client), (unsigned __int8 *)client);
+            MemFile_ReadData(memFile, sizeof(DynEntityPose), (unsigned __int8 *)&cm.dynEntPoseList[drawType][i]);
+            bool hasBody;
+            MemFile_ReadData(memFile, 1, (unsigned __int8 *)&hasBody);
+            if ( !hasBody )
+                continue;
+            gjk_geom_list_t geomList;
+            geomList.m_first_geom = nullptr;
+            geomList.m_geom_count = 0;
+            create_gjk_geom_collision_visitor visitor;
+            visitor.gjk_geom_list = &geomList;
+            create_gjk_geom(DynEnt_GetEntityDef(i, (DynEntityDrawType)drawType), &visitor, 0x280EC93u);
+            PhysObjUserData *userData = Phys_ObjLoad(0, memFile, &geomList);
+            client->physObjId = (int)userData;
+            // SP then scales the body's gravity by physPreset->gravityScale (0x00466D70), as its creation does; KB's
+            // DynEntCl_CreatePhysObj does not, so the restored body keeps the unscaled gravity it had.
+            if ( userData )
+                DynEntCl_SetCollisionType(userData);
+        }
+    }
+    // Constraints join two entities, so they need every body first.
+    for ( int drawType = DYNENT_DRAW_MODEL; drawType < DYNENT_DRAW_COUNT; ++drawType )
+    {
+        for ( int i = 0; i < cm.dynEntCount[drawType]; ++i )
+        {
+            if ( cm.dynEntClientList[drawType][i].physObjId )
+                DynEnt_SetupConstraints(DynEnt_GetEntityDef(i, (DynEntityDrawType)drawType));
+        }
+    }
+    for ( int drawType = DYNENT_DRAW_MODEL; drawType < DYNENT_DRAW_COUNT; ++drawType )
+    {
+        for ( int i = 0; i < cm.dynEntCount[drawType]; ++i )
+        {
+            DynEntityClient *client = &cm.dynEntClientList[drawType][i];
+            DynEntityColl *coll = DynEnt_GetEntityColl((DynEntityCollType)drawType, i);
+            coll->nextEntInSector = 0;
+            coll->sector = 0;
+            if ( (client->flags & 2) != 0 )
+            {
+                if ( drawType == DYNENT_DRAW_BRUSH )
+                    DynEntCl_LinkBrush(i);
+                else
+                    DynEntCl_LinkModel(i);
+            }
+            else if ( client->health > 0 && client->physObjId )
+            {
+                DynEnt_DestroyPhysics(PHYS_WORLD_DYNENT, DynEnt_GetEntityDef(i, (DynEntityDrawType)drawType), client);
+            }
+        }
     }
 }

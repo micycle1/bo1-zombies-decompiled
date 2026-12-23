@@ -13,6 +13,12 @@
 #include <clientscript/cscr_vm.h>
 #include <qcommon/cm_load.h>
 #include <qcommon/cm_mapkit.h> // mod: noperks
+#include <qcommon/common.h>
+#include <universal/memfile.h>
+#include <physics/destructible.h>
+#include <DynEntity/DynEntity_client.h>
+#include <gfx_d3d/r_material.h>
+#include <clientscript/cscr_memorytree.h>
 #include <client/splitscreen.h>
 
 const cent_field_t client_spawn_fields[5] =
@@ -851,3 +857,116 @@ void __cdecl CG_SpawnEntitiesFromString(int localClientNum)
     }
 }
 
+
+// zombies: the client-side entities part of the client half of an SP save game (SP 0x00543320 / 0x00456C50). SP dumps
+// the entity raw; here the pointers and handles of the running process are left out or written by name.
+void CG_SaveFakeEntities(int localClientNum, MemoryFile *memFile)
+{
+    for ( int i = 0; i < 512; ++i )
+    {
+        if ( !cg_fakeEntitiesInuseArray[512 * localClientNum + i] )
+            continue;
+        const fake_centity_s *fcent = &cg_fakeEntitiesArray[512 * localClientNum + i];
+        fake_centity_s saved;
+        memcpy(&saved, fcent, sizeof(saved));
+        saved.cent.tree = 0;
+        saved.cent.destructible = 0;
+        saved.cent.nitrousVeh = 0;
+        saved.cent.linkInfo = 0;
+        saved.cent.vehicle = 0;
+        saved.cent.clientTagCache = 0;
+        saved.cent.aimTargetInfo = 0;
+        saved.cent.cScriptMover = 0;
+        saved.cent.compassMaterial = 0;
+        saved.cent.updateDelayedNext = 0;
+        // handles: ragdoll, physics bodies, destructible pose, skinned vertices, lighting
+        saved.cent.pose.isRagdoll = 0;
+        saved.cent.pose.ragdollHandle = 0;
+        saved.cent.pose.killcamRagdollHandle = 0;
+        saved.cent.pose.physObjId = 0;
+        saved.cent.pose.physUserBody = 0;
+        saved.cent.pose.physUserBodyProneFeet = 0;
+        saved.cent.pose.destructiblePose = 0;
+        saved.cent.pose.lightingHandle = 0;
+        memset(&saved.cent.pose.skinCacheEntry, 0, sizeof(saved.cent.pose.skinCacheEntry));
+        for ( const cent_field_t *field = client_spawn_fields; field->name; ++field )
+        {
+            if ( field->type == F_STRING )
+                *(unsigned __int16 *)((char *)&saved.cent + field->ofs) = 0;
+        }
+        MemFile_WriteInt(memFile, i + 1024);
+        MemFile_WriteData(memFile, sizeof(saved), (unsigned __int8 *)&saved);
+        MemFile_WriteInt(memFile, fcent->cent.destructible ? CG_GetDestructibleIndex(localClientNum, fcent->cent.destructible) : 0);
+        MemFile_WriteCString(memFile, fcent->cent.compassMaterial ? (char *)fcent->cent.compassMaterial->info.name : (char *)"");
+        for ( const cent_field_t *field = client_spawn_fields; field->name; ++field )
+        {
+            if ( field->type != F_STRING )
+                continue;
+            const unsigned __int16 string = *(const unsigned __int16 *)((const char *)&fcent->cent + field->ofs);
+            bool hasString = string != 0;
+            MemFile_WriteData(memFile, 1, (unsigned __int8 *)&hasString);
+            if ( hasString )
+                MemFile_WriteCString(memFile, SL_ConvertToString(string, SCRIPTINSTANCE_CLIENT));
+        }
+        for ( unsigned __int16 tagName : fcent->cent.attachTagNames ) // strings of the server's script instance
+            MemFile_WriteCString(memFile, tagName ? SL_ConvertToString(tagName, SCRIPTINSTANCE_SERVER) : (char *)"");
+        // SP drops the move data, and an entity saved during a rotateto then reads a null pointer when the turn changes
+        // phase (CG_CalcEntityLerpPositions). Keep it.
+        bool hasMover = fcent->cent.cScriptMover != 0;
+        MemFile_WriteData(memFile, 1, (unsigned __int8 *)&hasMover);
+        if ( hasMover )
+            MemFile_WriteData(memFile, sizeof(cgScriptMover_s), (unsigned __int8 *)fcent->cent.cScriptMover);
+    }
+    MemFile_WriteInt(memFile, -1);
+}
+
+void CG_RestoreFakeEntities(int localClientNum, MemoryFile *memFile)
+{
+    // The caller has freed the current ones (CG_ShutdownFakeEntities).
+    for (;;)
+    {
+        int entNum;
+        MemFile_ReadData(memFile, 4, (unsigned __int8 *)&entNum);
+        if ( entNum == -1 )
+            return;
+        if ( entNum < 1024 || entNum >= 1536 )
+            Com_Error(ERR_DROP, "\x15The save file has become corrupted.\n");
+        fake_centity_s *fcent = &cg_fakeEntitiesArray[512 * localClientNum + entNum - 1024];
+        centity_s *cent = &fcent->cent;
+        CG_SetFakeEntInUse(localClientNum, fcent);
+        MemFile_ReadData(memFile, sizeof(*fcent), (unsigned __int8 *)fcent);
+        int destructibleIndex;
+        MemFile_ReadData(memFile, 4, (unsigned __int8 *)&destructibleIndex);
+        if ( destructibleIndex )
+            cent->destructible = CG_GetSavedDestructible(localClientNum, destructibleIndex);
+        const char *material = MemFile_ReadCString(memFile);
+        if ( material[0] )
+            cent->compassMaterial = Material_Register((char *)material, 7);
+        for ( const cent_field_t *field = client_spawn_fields; field->name; ++field )
+        {
+            if ( field->type != F_STRING )
+                continue;
+            bool hasString;
+            MemFile_ReadData(memFile, 1, (unsigned __int8 *)&hasString);
+            if ( hasString )
+                *(unsigned __int16 *)((char *)cent + field->ofs) =
+                    SL_GetString_(SCRIPTINSTANCE_CLIENT, MemFile_ReadCString(memFile), 0, 15);
+        }
+        for ( unsigned __int16 &tagName : cent->attachTagNames )
+        {
+            const char *name = MemFile_ReadCString(memFile);
+            tagName = name[0] ? SL_FindString(name, SCRIPTINSTANCE_SERVER) : 0;
+        }
+        bool hasMover;
+        MemFile_ReadData(memFile, 1, (unsigned __int8 *)&hasMover);
+        if ( hasMover )
+        {
+            cent->cScriptMover = (cgScriptMover_s *)MT_Alloc(sizeof(cgScriptMover_s), 22, SCRIPTINSTANCE_SERVER);
+            MemFile_ReadData(memFile, sizeof(cgScriptMover_s), (unsigned __int8 *)cent->cScriptMover);
+        }
+        if ( cent->nextState.eType == ET_PRIMARY_LIGHT )
+            DynEnt_FixupLightConstraints(localClientNum, entNum, cent->nextState.index.primaryLight);
+        if ( cent->bIsTrigger )
+            cent->pose.general.linked = 0; // CG_ProcessFakeEntity links it again
+    }
+}

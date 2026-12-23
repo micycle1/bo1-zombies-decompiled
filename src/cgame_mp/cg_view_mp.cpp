@@ -13,6 +13,7 @@
 #include <cgame/cg_camerashake.h>
 #include <cgame/cg_scr_sp_blur.h>
 #include <cgame/cg_sp_client_ext.h>
+#include <cgame/cg_sp_savegame.h>
 #include <bgame/bg_misc.h>
 #include <EffectsCore/fx_update.h>
 #include "cg_predict_mp.h"
@@ -4696,6 +4697,8 @@ int CG_DrawActiveFrame(
         }
         Scr_IncTime(SCRIPTINSTANCE_CLIENT);
     }
+
+    CG_SP_ProcessSaveCommands(localClientNum); // zombies: SP 0x005C381F
 
     {
         PROF_SCOPED("view values");

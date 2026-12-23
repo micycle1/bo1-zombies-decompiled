@@ -1,5 +1,6 @@
 #include "phys_main.h"
 #include "phys_effects.h"
+#include <universal/memfile.h>
 #include <tl/tl_system.h>
 #include "phys_mem_new.h"
 #include "phys_task_manager.h"
@@ -4365,4 +4366,39 @@ PhysGlob::PhysGlob()
         i->m_last = 0;
         i->m_alloc_count = 0;
     }
+}
+
+void Phys_ObjSave(int id, MemoryFile *memFile)
+{
+    // zombies: SP 0x0050E9B0 -> 0x005D06E0: rebuild the BodyState that Phys_CreateBodyFromState takes.
+    const PhysObjUserData *userData = Phys_GetUserData(id);
+    const rigid_body *body = userData->body;
+    BodyState state;
+    Vec3Copy(userData->savedPos, state.position);
+    memcpy(state.rotation, userData->savedRot, sizeof(state.rotation));
+    state.velocity[0] = body->m_t_vel.x;
+    state.velocity[1] = body->m_t_vel.y;
+    state.velocity[2] = body->m_t_vel.z;
+    state.angVelocity[0] = body->m_a_vel.x;
+    state.angVelocity[1] = body->m_a_vel.y;
+    state.angVelocity[2] = body->m_a_vel.z;
+    Vec3Copy(userData->centerOfMassOffset, state.centerOfMassOffset);
+    Vec3Copy(userData->buoyancyBoxMin, state.buoyancyBoxMin);
+    Vec3Copy(userData->buoyancyBoxMax, state.buoyancyBoxMax);
+    state.mass = userData->mass;
+    state.friction = userData->friction;
+    state.bounce = userData->bounce;
+    state.timeLastAsleep = physGlob.timeLastUpdate;
+    state.id = userData->id;
+    state.buoyancy = userData->buoyancy;
+    state.underwater = userData->underwater;
+    MemFile_WriteData(memFile, sizeof(state), (unsigned __int8 *)&state);
+}
+
+PhysObjUserData *Phys_ObjLoad(int worldIndex, MemoryFile *memFile, gjk_geom_list_t *gjk_geom_list)
+{
+    // zombies: SP 0x005B8470.
+    BodyState state;
+    MemFile_ReadData(memFile, sizeof(state), (unsigned __int8 *)&state);
+    return Phys_CreateBodyFromState(worldIndex, &state, gjk_geom_list, true);
 }

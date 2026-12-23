@@ -37,6 +37,8 @@
 #include <cgame/cg_drawtools.h>
 #include <clientscript/cscr_stringlist.h>
 #include <cgame/cg_scr_main.h>
+#include <universal/memfile.h>
+#include <qcommon/common.h>
 
 float bullet_force = 1.4f;
 float grenade_force = 10.0f;
@@ -3877,3 +3879,96 @@ Destructible_BonePose::Destructible_BonePose()
     this->angles_vel[2] = 0.0f;
 }
 
+
+// zombies: the destructibles part of the client half of an SP save game (SP 0x0068F5C0 / 0x004751E0).
+void CG_SaveDestructibles(int localClientNum, MemoryFile *memFile)
+{
+    int count = 0;
+    for (int i = 0; i < 144; ++i)
+        count += cg_destructibles[localClientNum][i].entNum != 1023 && cg_destructibles[localClientNum][i].pieceArray;
+    MemFile_WriteInt(memFile, count);
+    for (int i = 0; i < 144; ++i)
+    {
+        const Destructible *destructible = &cg_destructibles[localClientNum][i];
+        if (destructible->entNum == 1023 || !destructible->pieceArray)
+            continue;
+        // SP 0x0048A280, without the pointers and handles, which the reader rebuilds.
+        Destructible saved = *destructible;
+        saved.pieceArray = nullptr;
+        saved.ddef = nullptr;
+        MemFile_WriteInt(memFile, i);
+        MemFile_WriteData(memFile, sizeof(saved), (unsigned __int8 *)&saved);
+        MemFile_WriteInt(memFile, destructible->ddef->numPieces);
+        for (int piece = 0; piece < destructible->ddef->numPieces; ++piece)
+        {
+            DESTRUCTIBLE_PIECE_INFO info = destructible->pieceArray[piece];
+            info.xdollHandle = 0;
+            MemFile_WriteData(memFile, sizeof(info), (unsigned __int8 *)&info);
+        }
+        MemFile_WriteCString(memFile, (char *)destructible->ddef->name);
+    }
+}
+
+void CG_RestoreDestructibles(int localClientNum, MemoryFile *memFile)
+{
+    // The current pieces go first (SP only forgets the poses). A networked entity keeps its destructible when the save
+    // holds one for it; the client-side entities were freed before this and get theirs with their own part.
+    bool hadDestructible[MAX_GENTITIES] = {};
+    for (int i = 0; i < 144; ++i)
+    {
+        Destructible *destructible = &cg_destructibles[localClientNum][i];
+        if (destructible->entNum == 1023)
+            continue;
+        centity_s *cent = CG_GetEntity(localClientNum, destructible->entNum);
+        if (cent->destructible == destructible)
+        {
+            cent->destructible = nullptr;
+            cent->pose.destructiblePose = 0;
+            if (destructible->entNum < MAX_GENTITIES)
+                hadDestructible[destructible->entNum] = true;
+        }
+        if (destructible->pieceArray)
+            CG_FreeDestructible(localClientNum, destructible);
+    }
+    CG_InitDestructibles(localClientNum);
+    memset(s_cgDestructiblePoses, 0, sizeof(s_cgDestructiblePoses));
+    if (!g_cgPieceArrayHunk)
+        g_cgPieceArrayHunk = Hunk_UserCreateFromBuffer(g_cgPieceArrayBuffer, 73728, HU_SCHEME_FIRSTFIT, 0, 0,
+            "DesctructiblePieces", 0);
+    int count;
+    MemFile_ReadData(memFile, 4, (unsigned __int8 *)&count);
+    cg_numDestructibles[localClientNum] = count;
+    for (int n = 0; n < count; ++n)
+    {
+        int index;
+        MemFile_ReadData(memFile, 4, (unsigned __int8 *)&index);
+        if ((unsigned int)index >= 144)
+            Com_Error(ERR_DROP, "\x15The save file has become corrupted.\n");
+        Destructible *destructible = &cg_destructibles[localClientNum][index];
+        MemFile_ReadData(memFile, sizeof(*destructible), (unsigned __int8 *)destructible);
+        int numPieces;
+        MemFile_ReadData(memFile, 4, (unsigned __int8 *)&numPieces);
+        const int size = sizeof(DESTRUCTIBLE_PIECE_INFO) * numPieces;
+        destructible->pieceArray = (DESTRUCTIBLE_PIECE_INFO *)Hunk_UserAlloc(g_cgPieceArrayHunk, size, 4, 0);
+        for (int piece = 0; piece < numPieces; ++piece)
+            MemFile_ReadData(memFile, sizeof(DESTRUCTIBLE_PIECE_INFO), (unsigned __int8 *)&destructible->pieceArray[piece]);
+        destructible->flags &= ~1u;
+        destructible->destructiblePoseID = 0;
+        destructible->ddef = DestructibleDefPrecache(MemFile_ReadCString(memFile));
+        const int entNum = destructible->entNum;
+        if (entNum < MAX_GENTITIES && hadDestructible[entNum])
+        {
+            centity_s *cent = CG_GetEntity(localClientNum, entNum);
+            cent->destructible = destructible;
+            CG_DestructibleUpdateDObj(cent); // SP 0x005C30E0
+        }
+    }
+}
+
+Destructible *CG_GetSavedDestructible(int localClientNum, int index)
+{
+    // zombies: SP 0x005B8210. CG_GetDestructibleByIndex asserts at 64, the server's limit; the client table holds 144.
+    if (index < 1 || index > 144)
+        Com_Error(ERR_DROP, "\x15The save file has become corrupted.\n");
+    return &cg_destructibles[localClientNum][index - 1];
+}

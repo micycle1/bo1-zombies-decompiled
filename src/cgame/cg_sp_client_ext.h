@@ -41,6 +41,8 @@ struct CgSPClientExt
     int timeScaleLerpEnd;        // cg+0xa9b5c
     float timeScaleLerpFrom;     // cg+0xa9b60
     float timeScaleLerpTo;       // cg+0xa9b64
+    bool saveRequested;          // cg+0xccd38 (server command '5', cg_sp_savegame.cpp)
+    bool saveCommitRequested;    // cg+0xccd3c (server command ':')
     int deadQuoteTime;           // cg+0xa9b78 (server command 'Y', not ported; 0 until it is)
     float lastStandSway[3];      // cg+0xa4720: the downed view sway offset added to the view angles
     float lastStandSwayVel[3];   // cg+0xa472c
