@@ -1,0 +1,76 @@
+// The "Mod options" page of the settings screen and its button in the settings' left-hand list. Loaded by
+// UI_ModOptions_Load (src/ui/ui_main.cpp). To add a setting: register its dvar in C++ (flag 1 = saved in the config)
+// and add one MOD_* line to the page. A mod can replace this file with its own ui/bo1_mod_options.menu.
+//
+// Rows: y starts at -115 and goes up by 19 (last row 171). id: a number of its own per row, from 22 up.
+// Text in quotes must not contain a comma (it would split the macro's arguments).
+
+#define MOD_TEXT	textfont 1 textalign 8 textscale 0.315
+#define MOD_HOVER(id)	visible when( menuHasFocus() && localVarInt( "ui_highlight" ) == id )
+
+// The dark bar, the white bar under the mouse, and the label (black on the white bar)
+#define MOD_LABEL(id, y, label) \
+	itemDef { type 0 style 3 rect -75.4664 y 170 17 2 2 background "white" forecolor 0 0 0 0.3 visible 1 decoration } \
+	itemDef { type 0 style 3 rect -75.4664 y 170 17 2 2 background "white" forecolor 1 1 1 1 MOD_HOVER(id) decoration } \
+	itemDef { type 1 rect -75.4664 y 170 17 2 2 text label textfont 1 textalign 10 textalignx -10 textscale 0.315 forecolor 1 1 1 1 visible 1 decoration } \
+	itemDef { type 1 rect -75.4664 y 170 17 2 2 text label textfont 1 textalign 10 textalignx -10 textscale 0.315 forecolor 0 0 0 1 MOD_HOVER(id) decoration }
+
+#define MOD_FOCUS(id) \
+	onFocus { play "uin_navigation_over" ; setLocalVarInt ui_highlight id ; } \
+	leaveFocus { setLocalVarInt ui_highlight 0 ; } \
+	action { play "uin_mouse_click_t" ; }
+
+#define MOD_SLIDER(id, y, label, dvarname, def, min, max) \
+	MOD_LABEL(id, y, label) \
+	itemDef { type 8 rect -75.4664 y 290 17 2 2 dvarFloat dvarname def min max MOD_TEXT textalignx 175 textstyle 3 forecolor 1 1 1 1 visible 1 MOD_FOCUS(id) }
+
+// list: { "SHOWN" value "SHOWN" value }
+#define MOD_LIST(id, y, label, dvarname, list) \
+	MOD_LABEL(id, y, label) \
+	itemDef { type 10 rect -75.4664 y 290 17 2 2 dvar dvarname dvarFloatList list MOD_TEXT textalignx 190 forecolor 1 1 1 1 visible 1 MOD_FOCUS(id) }
+
+// The same for a string or enum dvar: { "SHOWN" ; "value" ; "SHOWN" ; "value" }. The ; are needed: strings next to each
+// other are joined into one, as in C.
+#define MOD_STRLIST(id, y, label, dvarname, list) \
+	MOD_LABEL(id, y, label) \
+	itemDef { type 10 rect -75.4664 y 290 17 2 2 dvar dvarname dvarStrList list MOD_TEXT textalignx 190 forecolor 1 1 1 1 visible 1 MOD_FOCUS(id) }
+
+#define MOD_YESNO(id, y, label, dvarname) \
+	MOD_LIST(id, y, label, dvarname, { "NO" 0 "YES" 1 })
+
+{
+	menuDef
+	{
+		name "bo1_mod_options"
+		rect 0 0 640 480 0 0
+		visible 1
+		onOpen { setLocalVarBool ui_hideBack 1 ; if ( isInGame() ) { showMenu "pausedbkgnd" ; } activateBlur ; }
+		onClose { setLocalVarBool ui_hideBack 0 ; if ( isInGame() ) { hideMenu "pausedbkgnd" ; } deactivateBlur ; }
+		onESC { close self ; open options_new_pc ; }
+
+		itemDef { type 1 rect -75.4664 -135 170 17 2 2 text "MOD OPTIONS" textfont 1 textalign 10 textalignx -10 textscale 0.315 forecolor 0.95294 0.72156 0.21176 1 visible 1 decoration }
+
+		MOD_SLIDER(22, -115, "FIELD OF VIEW", "bo1_mod_fov", 65, 65, 120)
+		MOD_LIST(23, -96, "FRAME RATE LIMIT", "com_maxfps", { "NONE" 0 "30" 30 "60" 60 "85" 85 "120" 120 "144" 144 "165" 165 "240" 240 })
+		// not "Verbose": it crashes on the zombies maps (r_image.cpp, R_AddImageToList: more images than its list holds)
+		MOD_STRLIST(24, -77, "SHOW FRAME RATE", "cg_drawFPS", { "NO" ; "Off" ; "YES" ; "Simple" })
+		MOD_YESNO(25, -58, "MOUSE SMOOTHING", "m_filter")
+	}
+
+	// Added to every settings page's left-hand list. y -20 is the free slot there.
+	menuDef
+	{
+		name "bo1_mod_options_tab"
+		rect 0 0 640 480 0 0
+		itemDef { type 0 style 3 rect -266.466 -20 170 17 2 2 background "white" forecolor 0 0 0 0.3 visible 1 decoration }
+		itemDef { type 0 style 3 rect -266.466 -20 170 17 2 2 background "white" forecolor 1 1 1 1 MOD_HOVER(8) decoration }
+		itemDef
+		{
+			type 3 rect -266.466 -20 170 17 2 2 text "MOD OPTIONS" MOD_TEXT textalignx 17 forecolor 1 1 1 1 visible 1
+			onFocus { play "uin_navigation_over" ; setLocalVarInt ui_highlight 8 ; }
+			leaveFocus { setLocalVarInt ui_highlight 0 ; }
+			action { play "uin_mouse_click_t" ; close self ; open bo1_mod_options ; }
+		}
+		itemDef { name "bo1_mod_options_tab" type 1 rect -266.466 -20 170 17 2 2 text "MOD OPTIONS" MOD_TEXT textalignx 17 forecolor 0 0 0 1 MOD_HOVER(8) decoration }
+	}
+}

@@ -74,6 +74,8 @@ param(
     [int]$ClientMaxFps = 30,
     # -Client: back buffer screenshots at these ms after init, e.g. "20000 40000"
     [string]$ShotsAtMs = '',
+    # live session (tools\live.ps1): run commands from main\live\commands.txt; quit after this many seconds without any
+    [int]$LiveIdleSec = 0,
     # -Client, performance runs only: keep multisampling at this sample count (2..16; the player's r_aaSamples). The swap
     # chain is then DISCARD, so it cannot be combined with -ShotsAtMs / screenshots.
     [int]$ClientAA = 1,
@@ -347,6 +349,7 @@ public static class BO1Headless
 $argLine = "+set fs_b `"$R`" +set fs_h `"$H`" +set fs_cdpath `"$steamGame`" +set bo1_headless 1 +set net_ip 127.0.0.1 +set logfile 2"
 if ($Zombies) { $argLine += ' +set bo1_zombies 1' }
 if ($AutoQuitMs -gt 0) { $argLine += " +set bo1_autoquit $AutoQuitMs" }
+if ($LiveIdleSec -gt 0) { $argLine += " +set bo1_live $LiveIdleSec" }
 if ($Client) {
     # the exe appends r_fullscreen 0 / r_aaSamples 1 itself (win_main.cpp); these size the window and cap the GPU load
     $argLine += " +set bo1_headless_client 1 +set r_fullscreen 0 +set r_customMode $ClientMode +set vid_xpos 0 +set vid_ypos 0 +set com_maxfps $ClientMaxFps"

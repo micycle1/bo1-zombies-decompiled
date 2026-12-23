@@ -26,6 +26,7 @@
 #include <DbgHelp.h>
 #include "win_mini_dumper.h"
 #include <universal/physicalmemory.h>
+#include <universal/com_files.h>
 #include <universal/q_parse.h>
 #include <universal/timing.h>
 #include "win_wndproc.h"
@@ -1186,6 +1187,139 @@ void __cdecl Sys_HeadlessLevelNotify(const char *name)
         name, s_quitNotifySeen, s_quitNotifyAt);
 }
 
+// mod: live commands. '+set bo1_live <idle seconds>' (headless only; tools/live.ps1 drives it) runs console commands from
+// <fs_homepath>\\main\\live\\commands.txt while the game runs, so many checks can share one map load. The writer renames a
+// finished file into place; it is read, deleted and run line by line. The first line is '#<id>'. The log gets
+// 'bo1_live: begin <id>', each line as it runs, and 'bo1_live: done <id>'. Lines handled here: 'wait <ms>' and 'shot <name>'
+// (screenshotJpeg, then a wait). The next line waits for a map load (CA_ACTIVE) and for a running bo1_menusweep.
+// The game quits after <idle seconds> without a new file, so a forgotten session does not stay in memory.
+static const dvar_t *bo1_live;
+static char s_liveText[16384];
+static char *s_liveNext; // next line in s_liveText; null: no batch
+static char s_liveId[64];
+static int s_liveWaitUntil;
+static int s_liveWaitFrames;
+static int s_livePollMs;
+static int s_liveActiveMs = -1;
+static int s_liveDisconnectedMs = -1;
+static int s_liveDisconnectedFrames;
+
+static void Sys_HeadlessLivePoll(int elapsed)
+{
+    char path[MAX_PATH];
+    FILE *f = nullptr;
+
+    if (elapsed - s_livePollMs < 30)
+        return;
+    s_livePollMs = elapsed;
+    _snprintf_s(path, _TRUNCATE, "%s\\main\\live\\commands.txt", fs_homepath->current.string);
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES || fopen_s(&f, path, "rb") || !f)
+        return;
+    const size_t len = fread(s_liveText, 1, sizeof(s_liveText) - 1, f);
+    const bool tooLong = len == sizeof(s_liveText) - 1;
+    fclose(f);
+    s_liveText[len] = 0;
+    if (!DeleteFileA(path)) // still held by someone: running it now would run it twice
+        return;
+    s_liveActiveMs = elapsed;
+    s_liveNext = s_liveText;
+    s_liveId[0] = 0;
+    if (*s_liveNext == '#')
+    {
+        const size_t idLen = strcspn(s_liveNext, "\r\n");
+        strncpy_s(s_liveId, s_liveNext + 1, min(idLen - 1, sizeof(s_liveId) - 1));
+        s_liveNext += idLen;
+    }
+    Com_Printf(16, "bo1_live: begin %s\n", s_liveId);
+    if (tooLong)
+    {
+        Com_Printf(16, "bo1_live: ERROR: commands.txt is over %d bytes; not run\n", (int)sizeof(s_liveText) - 2);
+        *s_liveNext = 0;
+    }
+}
+
+static bool Sys_HeadlessLiveBusy(int elapsed)
+{
+    if (s_liveWaitFrames > 0)
+    {
+        --s_liveWaitFrames; // a command added to the buffer runs in a later frame
+        return true;
+    }
+    if (elapsed < s_liveWaitUntil || Sys_SweepActive())
+        return true;
+    if (!Sys_IsHeadlessClient())
+        return false;
+    const connstate_t state = CL_GetLocalClientConnectionState(0);
+    if (state != CA_DISCONNECTED)
+    {
+        s_liveDisconnectedMs = -1;
+        return state != CA_ACTIVE;
+    }
+    // no map: after an error drop, say. A map change passes through here too, so only once it has lasted.
+    if (s_liveDisconnectedMs < 0)
+    {
+        s_liveDisconnectedMs = elapsed;
+        s_liveDisconnectedFrames = 0;
+    }
+    return ++s_liveDisconnectedFrames < 60 || elapsed - s_liveDisconnectedMs < 3000;
+}
+
+static void Sys_HeadlessLiveFrame(int elapsed)
+{
+    if (!Sys_IsHeadless() || !bo1_live || bo1_live->current.integer <= 0)
+        return;
+    if (s_liveActiveMs < 0)
+        s_liveActiveMs = elapsed;
+    if (!s_liveNext)
+    {
+        Sys_HeadlessLivePoll(elapsed);
+        if (!s_liveNext && (elapsed - s_liveActiveMs) / 1000 >= bo1_live->current.integer)
+        {
+            Com_Printf(16, "bo1_live: no commands for %d s. Quitting.\n", bo1_live->current.integer);
+            s_liveActiveMs = elapsed;
+            Com_Quit_f();
+        }
+        return;
+    }
+    s_liveActiveMs = elapsed;
+    if (Sys_HeadlessLiveBusy(elapsed))
+        return;
+    s_liveNext += strspn(s_liveNext, " \t\r\n");
+    if (!*s_liveNext)
+    {
+        s_liveNext = nullptr;
+        Com_Printf(16, "bo1_live: done %s\n", s_liveId);
+        return;
+    }
+    char line[1024];
+    const size_t len = strcspn(s_liveNext, "\r\n");
+    const char *text = s_liveNext;
+    s_liveNext += len;
+    if (len >= sizeof(line) - 1)
+    {
+        Com_Printf(16, "bo1_live: ERROR: line over %d characters skipped\n", (int)sizeof(line) - 2);
+        return;
+    }
+    memcpy(line, text, len);
+    line[len] = 0;
+    Com_Printf(16, "bo1_live> %s\n", line);
+    s_liveWaitFrames = 2;
+    if (!strncmp(line, "wait ", 5))
+    {
+        s_liveWaitUntil = elapsed + atoi(line + 5);
+        return;
+    }
+    if (!strncmp(line, "shot ", 5))
+    {
+        Cbuf_AddText(0, va("screenshotJpeg %s\n", line + 5));
+        s_liveWaitUntil = elapsed + 300;
+        return;
+    }
+    line[len] = '\n';
+    line[len + 1] = 0;
+    Cbuf_AddText(0, line);
+}
+
 static void Sys_AutoQuitFrame()
 {
     int elapsed = Sys_Milliseconds() - s_autoquitStartMs;
@@ -1193,6 +1327,7 @@ static void Sys_AutoQuitFrame()
     Sys_HeadlessClientCommandsFrame(elapsed);
     Sys_HeadlessShotsFrame(elapsed);
     Sys_HeadlessMenuSweepFrame();
+    Sys_HeadlessLiveFrame(elapsed);
     if (s_quitNotifyAt >= 0 && com_sv_running->current.enabled && level.time >= s_quitNotifyAt)
     {
         Com_Printf(16, "bo1_quitnotify: %d ms after init; level.time %d, %d '%s' notifies. Quitting.\n", elapsed,
@@ -1892,6 +2027,7 @@ void __cdecl Sys_Init()
     timeBeginPeriod(1u);
     bo1_autoquit = _Dvar_RegisterInt("bo1_autoquit", 0, 0, 0x7FFFFFFF, 0, "zombies: quit this many ms after init (0 = off); for headless test runs");
     bo1_quitnotify = _Dvar_RegisterString("bo1_quitnotify", "", 0, "L20: headless - quit <level ms> of level time after level notify <name> fired <count> times (\"start_of_round,3,20000\"; empty = off)");
+    bo1_live = _Dvar_RegisterInt("bo1_live", 0, 0, 86400, 0, "mod: headless: run console commands from main\\live\\commands.txt; quit after this many seconds without any (0 = off)");
     bo1_dvardump = _Dvar_RegisterBool("bo1_dvardump", false, 0, "zombies: print every dvar (type, flags, reset, current) when bo1_autoquit fires");
     bo1_menudump = _Dvar_RegisterString("bo1_menudump", "", 0, "zombies: headless client - menus whose scripts bo1_shots prints");
     bo1_shots = _Dvar_RegisterString("bo1_shots", "", 0, "zombies: headless client - back buffer screenshots at these ms after init (\"20000 40000\")");

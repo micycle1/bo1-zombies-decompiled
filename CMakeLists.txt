@@ -163,7 +163,8 @@ add_custom_target(copy_base_data ALL
     COMMENT "Copying data/main/ to the run folder")
 
 # Keep the build machine's folder out of the binary: source paths in asserts are trimmed to the project and the
-# PDB is referenced by file name only.
+# PDB is referenced by file name only (its real name: the VS generator doubles the % of %_PDB%, which left a broken name in
+# the exe and crash offsets without function names).
 file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" BO1_SOURCE_DIR_NATIVE)
 target_compile_options(BO1Zombies PRIVATE "/d1trimfile:${BO1_SOURCE_DIR_NATIVE}")
-target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:%_PDB%")
+target_link_options(BO1Zombies PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:BO1Zombies>")
