@@ -2574,20 +2574,19 @@ void __cdecl G_ShutdownGame(int freeScripts)
     G_FreeScrVehicles();
     G_FreeVehiclePaths();
     // zombies: SP releases threat group names before shutting down the VM (SP 0x00607700).
-    if (G_SP_IsSPLevel())
-    {
-        Actor_FreeThreatBiasGroups();
-        // zombies: SP G_ShutdownGame clears the setplayergravity flag of the 4 clients (SP 0x00607945).
-        if (zombiemode && zombiemode->current.enabled)
-            for (SPPlayerGravity &gravity : g_spPlayerGravity)
-                gravity.gravityOverride = false;
-        // zombies: SP G_ShutdownGame releases the gettagorigin/gettagangles cached tag names
-        // (Scr_SetString 0x00406BD0 on 0x01C05354 and 0x01C05390, SP 0x00607862 and 0x0060786E). KB only released
-        // cachedTagMat at quit (GScr_Shutdown), so G_InitGame's memset(&level) dropped the ref on
-        // every map change (game over -> restart) and SL_CheckLeaks asserted at quit.
-        Scr_SetString(&level.cachedTagMat.name, 0, SCRIPTINSTANCE_SERVER);
-        Scr_SetString(&level.cachedEntTargetTagMat.name, 0, SCRIPTINSTANCE_SERVER);
-    }
+    // Not behind G_SP_IsSPLevel(): SV_SpawnServer sets sv_mapname to the next map before it shuts this level down, so
+    // leaving the front end (zombiemode 0) that is already false, and the names leaked (SL_CheckLeaks assert at quit).
+    Actor_FreeThreatBiasGroups();
+    // zombies: SP G_ShutdownGame clears the setplayergravity flag of the 4 clients (SP 0x00607945).
+    if (zombiemode && zombiemode->current.enabled)
+        for (SPPlayerGravity &gravity : g_spPlayerGravity)
+            gravity.gravityOverride = false;
+    // zombies: SP G_ShutdownGame releases the gettagorigin/gettagangles cached tag names
+    // (Scr_SetString 0x00406BD0 on 0x01C05354 and 0x01C05390, SP 0x00607862 and 0x0060786E). KB only released
+    // cachedTagMat at quit (GScr_Shutdown), so G_InitGame's memset(&level) dropped the ref on
+    // every map change (game over -> restart) and SL_CheckLeaks asserted at quit.
+    Scr_SetString(&level.cachedTagMat.name, 0, SCRIPTINSTANCE_SERVER);
+    Scr_SetString(&level.cachedEntTargetTagMat.name, 0, SCRIPTINSTANCE_SERVER);
     if ( Scr_IsSystemActive(1u, SCRIPTINSTANCE_SERVER) && !level.savepersist )
         SV_FreeClientScriptPers();
     Scr_ShutdownSystem(SCRIPTINSTANCE_SERVER, 1u, level.savepersist == 0);

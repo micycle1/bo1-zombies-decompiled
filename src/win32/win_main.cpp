@@ -236,6 +236,11 @@ void __cdecl Sys_HeadlessLogAssert(const char *filename, int line, const char *m
     Sys_HeadlessEmergencyLog("BO1_HEADLESS ASSERT: %s(%d): %s\n", filename, line, message);
 }
 
+void __cdecl Sys_LogLeakedString(int inst, const char *string, int refCount)
+{
+    Sys_HeadlessEmergencyLog("BO1_HEADLESS LEAKED STRING: %s '%s', refcount %d\n", inst ? "client" : "server", string, refCount);
+}
+
 // headless: record where a crash happened, then let WER (no UI, see WinMain) write Application Error 1000 and end it
 static LONG __stdcall Sys_HeadlessExceptionFilter(_EXCEPTION_POINTERS *info)
 {

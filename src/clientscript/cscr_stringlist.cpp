@@ -3,6 +3,7 @@
 #include "cscr_memorytree.h"
 #include <ctype.h>
 #include <win32/win_common.h>
+#include <win32/win_main.h>
 #include <cstring>
 #include "cscr_instance.h"
 #include <qcommon/common.h>
@@ -262,6 +263,8 @@ void __cdecl SL_CheckLeaks(scriptInstance_t inst)
                 {
                     v2 = gScrStringDebugGlob[inst]->refCount[i];
                     Com_PrintError(1, "leaked string = '%s', refcount = %i, i = %i\n", SL_DebugConvertToString(i, inst), v2, i);
+                    // the log is closed by now at quit: name the string next to the assert below
+                    Sys_LogLeakedString(inst, SL_DebugConvertToString(i, inst), v2);
                 }
             }
             if ( gScrStringDebugGlob[inst]->totalRefCount

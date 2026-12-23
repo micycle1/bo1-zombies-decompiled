@@ -52,7 +52,7 @@
 
 		MOD_SLIDER(22, -115, "FIELD OF VIEW", "bo1_mod_fov", 65, 65, 120)
 		MOD_LIST(23, -96, "FRAME RATE LIMIT", "com_maxfps", { "NONE" 0 "30" 30 "60" 60 "85" 85 "120" 120 "144" 144 "165" 165 "240" 240 })
-		// not "Verbose": it crashes on the zombies maps (r_image.cpp, R_AddImageToList: more images than its list holds)
+		// not "Verbose": a developer readout, and its Scene / Level counts read 0
 		MOD_STRLIST(24, -77, "SHOW FRAME RATE", "cg_drawFPS", { "NO" ; "Off" ; "YES" ; "Simple" })
 		MOD_YESNO(25, -58, "MOUSE SMOOTHING", "m_filter")
 	}

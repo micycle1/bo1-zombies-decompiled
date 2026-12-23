@@ -20,8 +20,8 @@ struct ImageList // sizeof=0x4004
                                         // ?R_ImageList_Output@@YAXXZ/r ...
     unsigned int count;                 // XREF: R_SumOfUsedImages(Image_MemUsage *)+B1/r
                                         // R_ImageList_Output(void)+73/r ...
-    GfxImage *image[7168];              // the exe holds 0x1080 (4224, the retail image pool; the decompiled 4096 overflowed).
-                                        // mod: 7168 = POOLSIZE_IMAGE_MOD (bo1_mod_zones)              // XREF: R_SumOfUsedImages(Image_MemUsage *)+C3/r
+    GfxImage *image[8192];              // the exe holds 0x1080 (4224, the retail image pool).
+                                        // mod: 8192 = POOLSIZE_IMAGE_MOD (bo1_mod_zones)              // XREF: R_SumOfUsedImages(Image_MemUsage *)+C3/r
                                         // R_ImageList_Output(void)+A8/w ...
 };
 
@@ -30,7 +30,7 @@ struct Image_MemUsage;
 void __cdecl Image_TrackTotalMemory(GfxImage *image, int platform, int memory);
 bool __cdecl Image_IsCodeImage(int track);
 void __cdecl R_GetImageList(ImageList *imageList);
-void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data);
+void __cdecl R_AddImageToList(XAssetHeader header, void *data);
 void __cdecl R_SumOfUsedImages(Image_MemUsage *usage);
 void __cdecl Image_Release(GfxImage *image);
 GfxImage *__cdecl Image_AllocProg(int imageProgType, unsigned __int8 category, unsigned __int8 semantic);

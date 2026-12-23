@@ -205,6 +205,10 @@ public static class BO1Headless
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
     [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
     [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h, uint code);
+    [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr sa, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, IntPtr info, int len);
     [StructLayout(LayoutKind.Sequential)]
     struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
     delegate bool EnumDesktopsProc(string name, IntPtr lParam);
@@ -233,7 +237,27 @@ public static class BO1Headless
     public static uint PriorityClass = 0x4000;               // BELOW_NORMAL_PRIORITY_CLASS (set before Launch)
     static IntPtr desktop = IntPtr.Zero;
     static IntPtr process = IntPtr.Zero;
+    static IntPtr job = IntPtr.Zero;
     public static int Pid;
+
+    // The game never outlives this script: the job kills it when its last handle closes, however the script ends
+    // (killed, or stopped by the pipeline it writes to).
+    static IntPtr CreateKillOnCloseJob()
+    {
+        IntPtr j = CreateJobObjectW(IntPtr.Zero, null);
+        if (j == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObject");
+        int size = IntPtr.Size == 8 ? 144 : 112;     // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        IntPtr info = Marshal.AllocHGlobal(size);
+        try
+        {
+            for (int i = 0; i < size; i += 4) Marshal.WriteInt32(info, i, 0);
+            Marshal.WriteInt32(info, 16, 0x2000);    // LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if (!SetInformationJobObject(j, 9, info, size))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "SetInformationJobObject");
+        }
+        finally { Marshal.FreeHGlobal(info); }
+        return j;
+    }
 
     public static void Launch(string exe, string args, string cwd)
     {
@@ -250,6 +274,7 @@ public static class BO1Headless
         finally { LocalFree(sd); }
         if (desktop == IntPtr.Zero)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateDesktop");
+        job = CreateKillOnCloseJob();
         STARTUPINFO si = new STARTUPINFO();
         si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
         si.lpDesktop = "WinSta0\\" + DesktopName;
@@ -260,12 +285,19 @@ public static class BO1Headless
         // inherited by the child: no loader error box (missing DLL) and no crash box before WinMain resets it
         uint old = SetErrorMode(0x8003); // SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
         bool ok;
-        try { ok = CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, PriorityClass, IntPtr.Zero, cwd, ref si, out pi); }
+        try { ok = CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, PriorityClass | 0x4 /* CREATE_SUSPENDED: in the job before it runs */, IntPtr.Zero, cwd, ref si, out pi); }
         finally { SetErrorMode(old); }
         if (!ok)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateProcess");
-        CloseHandle(pi.hThread);
         process = pi.hProcess;
+        if (!AssignProcessToJobObject(job, process))
+        {
+            int error = Marshal.GetLastWin32Error();
+            Kill();
+            throw new System.ComponentModel.Win32Exception(error, "AssignProcessToJobObject");
+        }
+        ResumeThread(pi.hThread);
+        CloseHandle(pi.hThread);
         Pid = pi.dwProcessId;
     }
 
@@ -339,6 +371,7 @@ public static class BO1Headless
 
     public static void Cleanup()
     {
+        if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; } // kills the game if it still runs
         if (process != IntPtr.Zero) { CloseHandle(process); process = IntPtr.Zero; }
         if (desktop != IntPtr.Zero) { CloseDesktop(desktop); desktop = IntPtr.Zero; }
     }
@@ -354,6 +387,8 @@ if ($Client) {
     # the exe appends r_fullscreen 0 / r_aaSamples 1 itself (win_main.cpp); these size the window and cap the GPU load
     $argLine += " +set bo1_headless_client 1 +set r_fullscreen 0 +set r_customMode $ClientMode +set vid_xpos 0 +set vid_ypos 0 +set com_maxfps $ClientMaxFps"
     if ($Commands -notmatch '(?i)\br_vsync\b') { $argLine += ' +set r_vsync 0' }
+    # the player's saved r_borderless 1 would make the back buffer the monitor's size and ignore r_customMode
+    if ($Commands -notmatch '(?i)\br_borderless\b') { $argLine += ' +set r_borderless 0' }
     if ($ShotsAtMs) { $argLine += " +set bo1_shots `"$ShotsAtMs`"" }
     if ($ClientAA -gt 1) {
         if ($ShotsAtMs) { Write-Output 'REFUSED: -ClientAA keeps multisampling; back buffer screenshots (-ShotsAtMs) need -ClientAA 1.'; exit 11 }

@@ -16,6 +16,7 @@ $P tools/live.ps1 stop                                   # then start again to p
 - **Don't start the game once per check.** Keep a live session and `send` console commands. It prints the log lines they
   caused and the screenshot paths; on a crash, the symbolized stack (exit 1). It waits for map loads and menu sweeps.
 - You can build while a session runs (it runs from `build\run\live`), but C++ and `.menu` changes need stop + start.
+- Don't pipe `live.ps1 start` (`| tail`): the session keeps the pipe open and the command never returns.
 - State carries over between sends. Check loading and quitting with a fresh `tools/headless.ps1` run (options at its top).
 - Start the game only if the build passed. Low on memory, a full build plus a game fails both: run one at a time.
 - Try a new dvar value or command with `send` before building on it.
@@ -34,8 +35,11 @@ $P tools/live.ps1 stop                                   # then start again to p
 - Hangs: `headless.ps1 -ThreadDumpMs <ms>`. Menus: `+set bo1_menudump <menu>` with `-ShotsAtMs`.
 - Camera: `setviewpos x y z yaw` (z = eye height, needs devmap). Client scripts advance once per rendered frame, as in retail.
 - Retail SP code: `dumpbin /disasm:nobytes /range:0xSTART,0xEND` on `BlackOps.exe`, from PowerShell (Git Bash mangles `/`).
-- Known, unfixed: `cg_drawFPS Verbose` asserts on Five (`r_image.cpp:225`); main menu -> `devmap` -> quit asserts
-  (`cscr_stringlist.cpp:142`).
+- An assert in `cscr_stringlist.cpp:142` at quit = leaked script strings; the `LEAKED STRING` lines above it name them.
+- During a map change `sv_mapname` is already the next map while the old level shuts down: don't gate cleanup on
+  `Com_IsSPLevel()`.
+- Known gaps: the client half of SP save games (`save game command '5'` / `':'` in the log); the Scene / Level counts of
+  `cg_drawFPS Verbose` read 0; `devmap frontend` from a map errors (use `disconnect`).
 
 ## Adding a setting to the MOD OPTIONS menu page
 

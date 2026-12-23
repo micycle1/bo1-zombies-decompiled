@@ -927,6 +927,12 @@ void __cdecl CG_DeployServerCommand(int localClientNum)
             else
                 CG_SP_CloseMainMenuCommand(localClientNum);
             break;
+        case '5': // save game: write the client half (SP 0x0078e28b sets cg+0xccd38 -> 0x00447730)
+        case ':': // save game: commit it (SP 0x0078e2a0 sets cg+0xccd3c -> 0x00464530)
+            if (!Com_IsSPLevel())
+                goto unknown_command;
+            Com_Printf(14, "save game command '%c': the client half of SP saves is not ported\n", *cmd);
+            break;
         case 'F': // visionsetlaststand (SP 0x005b5ce0; 'F' is free in both exes, see x1's report)
         case '}': // hideviewmodel (SP 0x0078e512)
         case '{': // showviewmodel (SP 0x0078e501)

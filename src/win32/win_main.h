@@ -48,6 +48,7 @@ bool __cdecl Sys_IsHeadlessClient(); // zombies: '+set bo1_headless_client 1' - 
 void __cdecl Sys_HeadlessNoteHud(int pmType, bool hudDrawn); // zombies: headless restart timeline (cgame, per 2D frame)
 void __cdecl Sys_HeadlessTimeline(const char *what); // zombies: headless restart timeline event, real ms after init
 void __cdecl Sys_HeadlessLevelNotify(const char *name); // L20: bo1_quitnotify - count a level notify (headless)
+void __cdecl Sys_LogLeakedString(int inst, const char *string, int refCount); // SL_CheckLeaks, to bo1_emergency.log
 void __cdecl Sys_HeadlessLogAssert(const char *filename, int line, const char *message); // zombies: headless assert report
 unsigned int __cdecl Sys_HitchWatchBegin(); // k1: '+set bo1_hitchwatch <ms>' - thread dumps while one client frame runs long
 void __cdecl Sys_HitchWatchEnd();

@@ -83,12 +83,16 @@ void __cdecl R_GetImageList(ImageList *imageList)
         __debugbreak();
     }
     imageList->count = 0;
-    DB_EnumXAssets(ASSET_TYPE_IMAGE, (void (__cdecl *)(XAssetHeader, void *))R_AddImageToList, imageList, 1);
+    DB_EnumXAssets(ASSET_TYPE_IMAGE, R_AddImageToList, imageList, 1);
 }
 
-void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
+// BO1Zombies decompilation bug: the count was read through an XAssetHeader, so its ++ was pointer arithmetic on
+// XModelPieces * and added 12 per image: the list was sparse (stack garbage between images) and "full" after 598.
+void __cdecl R_AddImageToList(XAssetHeader header, void *data)
 {
-    if ( (unsigned int)data->xmodelPieces >= sizeof(((ImageList *)0)->image) / sizeof(GfxImage *)
+    ImageList *imageList = (ImageList *)data;
+
+    if ( imageList->count >= ARRAY_COUNT(imageList->image)
         && !Assert_MyHandler(
                     "C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp",
                     225,
@@ -98,20 +102,15 @@ void __cdecl R_AddImageToList(XAssetHeader header, XAssetHeader *data)
     {
         __debugbreak();
     }
-    data[(int)data->xmodelPieces++ + 1] = header;
+    imageList->image[imageList->count++] = header.image;
 }
 
 void __cdecl R_SumOfUsedImages(Image_MemUsage *usage)
 {
     const char *v1; // eax
     GfxImage *v2; // [esp+0h] [ebp-4240h]
-    unsigned int v3[4]; // [esp+4h] [ebp-423Ch] BYREF
-    int v4; // [esp+14h] [ebp-422Ch]
-    int v5; // [esp+18h] [ebp-4228h]
-    int v6; // [esp+1Ch] [ebp-4224h]
-    int v7; // [esp+20h] [ebp-4220h]
-    int v8; // [esp+24h] [ebp-421Ch]
-    int v9; // [esp+28h] [ebp-4218h]
+    // one total per image track (imageTypeName). IDA split it into v3[4] + six ints, so tracks 4..9 wrote past v3
+    int trackTotal[10]; // [esp+4h] [ebp-423Ch] BYREF
     int v10; // [esp+2Ch] [ebp-4214h]
     unsigned int i; // [esp+30h] [ebp-4210h]
     int v12; // [esp+34h] [ebp-420Ch]
@@ -120,13 +119,7 @@ void __cdecl R_SumOfUsedImages(Image_MemUsage *usage)
     if ( !usage && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 248, 0, "%s", "usage") )
         __debugbreak();
     R_GetImageList(&imageList);
-    memset(v3, 0, sizeof(v3));
-    v4 = 0;
-    v5 = 0;
-    v6 = 0;
-    v7 = 0;
-    v8 = 0;
-    v9 = 0;
+    memset(trackTotal, 0, sizeof(trackTotal));
     v12 = 0;
     for ( i = 0; i < imageList.count; ++i )
     {
@@ -134,12 +127,12 @@ void __cdecl R_SumOfUsedImages(Image_MemUsage *usage)
         if ( !v2 && !Assert_MyHandler("C:\\projects_pc\\cod\\codsrc\\src\\gfx_d3d\\r_image.cpp", 260, 0, "%s", "image") )
             __debugbreak();
         v10 = v2->cardMemory.platform[0];
-        v3[v2->track] += v10;
+        trackTotal[v2->track] += v10;
         if ( !Image_IsCodeImage(v2->track) )
             v12 += v10;
     }
     usage->total = v12;
-    usage->lightmap = v4;
+    usage->lightmap = trackTotal[4]; // "lmap"
     if ( usage->total != imageGlobals.totalMemory.platform[0] )
     {
         v1 = va("%i != %i", usage->total, imageGlobals.totalMemory.platform[0]);
